@@ -22,6 +22,9 @@ let g:ale_enabled = 0
 " ftplugin/markdown.vim: the syntax file reads it before ftplugins run.
 let g:vim_markdown_frontmatter = 1
 
+" Do not fold markdown headings when a file opens.
+let g:vim_markdown_folding_disabled = 1
+
 execute pathogen#infect()
 call pathogen#helptags()
 syntax on
