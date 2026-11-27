@@ -33,18 +33,36 @@ for (var i = 0; i < s.count; i++) {
 var v = best.v;
 [v.origin.x, main - v.origin.y - v.size.height, v.size.width, v.size.height].map(Math.round).join(" ");')
 
-osascript - "$x" "$y" "$w" "$h" "$find_text" <<'EOF'
+doc_name=$(basename "${files[-1]}"); doc_name=${doc_name%.*}
+
+osascript - "$x" "$y" "$w" "$h" "$find_text" "$doc_name" <<'EOF'
 on run argv
-  set {x, y, w, h, findText} to argv
+  set {x, y, w, h, findText, docName} to argv
+  set x to x as integer
+  set y to y as integer
+  set w to w as integer
+  set h to h as integer
+  -- Wait up to 60 s for Pages to run and show the document's window.
+  repeat 240 times
+    tell application "System Events"
+      if exists process "Pages" then
+        if exists (window docName of process "Pages") then exit repeat
+      end if
+    end tell
+    delay 0.25
+  end repeat
+  delay 1
   tell application "System Events" to tell process "Pages"
-    repeat 40 times
-      if (count of windows) > 0 then exit repeat
-      delay 0.25
-    end repeat
     set frontmost to true
-    set win to front window
-    set position of win to {x as integer, y as integer}
-    set size of win to {w as integer, h as integer}
+    set win to window docName
+    perform action "AXRaise" of win
+    -- Pages may restore its own frame after opening; set until it sticks.
+    repeat 10 times
+      set position of win to {x, y}
+      set size of win to {w, h}
+      delay 0.5
+      if (position of win) = {x, y} and (size of win) = {w, h} then exit repeat
+    end repeat
     if findText is not "" then
       delay 1
       keystroke "f" using command down
