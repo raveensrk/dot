@@ -6,6 +6,11 @@
 #
 # "Right monitor" is the screen whose left edge is furthest right. The window
 # fills that screen's visible area (menu bar and Dock excluded).
+#
+# Self-improving: each run ends with a "pages_open check" line and a note
+# for AI agents. An agent that runs this checks the result (a screenshot
+# helps), then suggests any fix to this script to the user. Past runs are
+# logged to ~/dot_local/log/pages_open.log so agents can spot patterns.
 set -euo pipefail
 
 find_text=""
@@ -14,7 +19,7 @@ while (($#)); do
   case "$1" in
     --find) find_text="${2:?--find needs text}"; shift 2 ;;
     -h|--help) echo "Usage: pages_open FILE... [--find TEXT]  (help: long help)"; exit 0 ;;
-    help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) files+=("$1"); shift ;;
   esac
 done
@@ -35,7 +40,7 @@ var v = best.v;
 
 doc_name=$(basename "${files[-1]}"); doc_name=${doc_name%.*}
 
-osascript - "$x" "$y" "$w" "$h" "$find_text" "$doc_name" <<'EOF'
+frame=$(osascript - "$x" "$y" "$w" "$h" "$find_text" "$doc_name" <<'EOF'
 on run argv
   set {x, y, w, h, findText, docName} to argv
   set x to x as integer
@@ -73,6 +78,23 @@ on run argv
       delay 0.5
       key code 53
     end if
+    set {px, py} to position of win
+    set {sw, sh} to size of win
+    return (px as text) & " " & (py as text) & " " & (sw as text) & " " & (sh as text)
   end tell
 end run
 EOF
+)
+
+# Self-check and agent hook.
+read -r gx gy gw gh <<<"$frame"
+if [[ "$gx $gy $gw $gh" == "$x $y $w $h" ]]; then status=ok; else status=fail; fi
+echo "pages_open check: $status (window $gx,$gy ${gw}x$gh; want $x,$y ${w}x$h; find: ${find_text:-none})"
+log=~/dot_local/log/pages_open.log
+mkdir -p "$(dirname "$log")"
+printf '%s\t%s\t%s\t%s,%s %sx%s\t%s\n' "$(date '+%F %T')" "$status" "$doc_name" "$gx" "$gy" "$gw" "$gh" "${find_text:-}" >>"$log"
+cat <<NOTE
+AI agent: verify the result (screenshot the right monitor; is the window full and
+the find text on screen?). If anything went wrong or could be better, suggest a
+concrete change to $(realpath "$0") to the user. Ask before editing. Run log: $log
+NOTE
