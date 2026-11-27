@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# ,pages_open - open files in Pages on the right-hand monitor, maximized.
+#
+# Usage: ,pages_open FILE... [--find TEXT]
+#   --find TEXT  after opening, run Pages' Find for TEXT to scroll there.
+#
+# "Right monitor" is the screen whose left edge is furthest right. The window
+# fills that screen's visible area (menu bar and Dock excluded).
+set -euo pipefail
+
+find_text=""
+files=()
+while (($#)); do
+  case "$1" in
+    --find) find_text="${2:?--find needs text}"; shift 2 ;;
+    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) files+=("$1"); shift ;;
+  esac
+done
+((${#files[@]})) || { echo ",pages_open: no file given; see --help" >&2; exit 2; }
+
+open -a Pages "${files[@]}"
+
+# Right screen's visible frame, in top-left screen coordinates.
+read -r x y w h < <(osascript -l JavaScript -e '
+ObjC.import("AppKit");
+var s = $.NSScreen.screens, main = s.objectAtIndex(0).frame.size.height, best = null;
+for (var i = 0; i < s.count; i++) {
+  var f = s.objectAtIndex(i).frame, v = s.objectAtIndex(i).visibleFrame;
+  if (!best || f.origin.x > best.f.origin.x) best = {f: f, v: v};
+}
+var v = best.v;
+[v.origin.x, main - v.origin.y - v.size.height, v.size.width, v.size.height].map(Math.round).join(" ");')
+
+osascript - "$x" "$y" "$w" "$h" "$find_text" <<'EOF'
+on run argv
+  set {x, y, w, h, findText} to argv
+  tell application "System Events" to tell process "Pages"
+    repeat 40 times
+      if (count of windows) > 0 then exit repeat
+      delay 0.25
+    end repeat
+    set frontmost to true
+    set win to front window
+    set position of win to {x as integer, y as integer}
+    set size of win to {w as integer, h as integer}
+    if findText is not "" then
+      delay 1
+      keystroke "f" using command down
+      delay 0.5
+      keystroke findText
+      delay 0.5
+      key code 36
+      delay 0.5
+      key code 53
+    end if
+  end tell
+end run
+EOF
