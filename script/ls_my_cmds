@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# ls_my_cmds - list my own scripts, from ~/dot/script and ~/dot_local/script, with a one-line description.
+
+set -PCeuo pipefail
+# set -x
+IFS=$'\n\t'
+
+usage() {
+	cat <<'EOF'
+Usage: ls_my_cmds [-h|--help|help]
+
+List my own scripts, from ~/dot/script and ~/dot_local/script, sorted by path,
+with a one-line description and where each lives.
+Output is colored on a terminal; set NO_COLOR to turn it off.
+
+The description is read from the script's header (its first comment or docstring
+sentence), never by running it. A compiled command has no header: those listed in
+HELP_SAFE_BINARIES (checked to have no side effects) give the first line of their
+--help instead, capped at 2 seconds. For an alias it is what the alias runs.
+
+Example:
+  ls_my_cmds
+EOF
+}
+
+case "${1-}" in
+-h | --help | help)
+	usage
+	exit 0
+	;;
+'') ;;
+*)
+	usage >&2
+	exit 2
+	;;
+esac
+
+# shellcheck source=../lib/cmd_info.sh
+source "${DOT:-$HOME/dot}/lib/cmd_info.sh"
+
+# Every executable in my two script folders, sorted by where it lives.
+find "${DOT:-$HOME/dot}/script" "$HOME/dot_local/script" -maxdepth 1 -type f -perm -u+x -exec basename {} \; 2>/dev/null | sort -u | cmd_lookup | sort -t $'\t' -k2,2 -k1,1 |
+	cmd_describe_rows | cmd_table

@@ -1,7 +1,7 @@
 # cmd_info.sh - shell library, loaded with source; not a command.
 # shellcheck shell=bash
 # Look up commands (executables, aliases, functions) and print them as a
-# colored table with a one-line description. Used by ,ls_comma_cmds and ,ls_fav.
+# colored table with a one-line description. Used by ls_my_cmds and ls_fav.
 
 # Compiled commands have no header to read. These are checked to answer --help
 # without side effects (clap prints help and exits before running anything), so

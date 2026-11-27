@@ -9,7 +9,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 
-PATH = Path(__file__).resolve().parents[1] / "script" / ",github_find_first_commit"
+PATH = Path(__file__).resolve().parents[1] / "script" / "github_find_first_commit"
 LOADER = importlib.machinery.SourceFileLoader("first_commit", str(PATH))
 SPEC = importlib.util.spec_from_loader(LOADER.name, LOADER)
 APP = importlib.util.module_from_spec(SPEC)

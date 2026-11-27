@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# progress_bar_until - draw an animated progress bar for SECONDS seconds, then exit.
+#
+# Usage:
+#   progress_bar_until SECONDS [LABEL]
+#   progress_bar_until 90 "tea is ready"
+#
+# The bar shows percent done and the minutes and seconds left.
+
+set -euo pipefail
+IFS=$'\n\t'
+
+case "${1:-}" in -h|--help) sed -n '2s/^# \{0,1\}//p' "$0"; exit 0;; help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0;; esac
+
+if [[ ! "${1:-}" =~ ^[1-9][0-9]*$ ]]; then
+	echo "progress_bar_until: needs a whole number of seconds (see --help)" >&2
+	exit 2
+fi
+finish_time=$1
+[ -n "${2:-}" ] && echo "$2"
+
+current_time=$SECONDS
+circles=("◐" "◓" "◑" "◒")
+
+dots=(
+	"⢀ "
+	"⡀ "
+	"⠄ "
+	"⢂ "
+	"⡂ "
+	"⠅ "
+	"⢃ "
+	"⡃ "
+	"⠍ "
+	"⢋ "
+	"⡋ "
+	"⠍⠁"
+	"⢋⠁"
+	"⡋⠁"
+	"⠍⠉"
+	"⠋⠉"
+	"⠋⠉"
+	"⠉⠙"
+	"⠉⠙"
+	"⠉⠩"
+	"⠈⢙"
+	"⠈⡙"
+	"⢈⠩"
+	"⡀⢙"
+	"⠄⡙"
+	"⢂⠩"
+	"⡂⢘"
+	"⠅⡘"
+	"⢃⠨"
+	"⡃⢐"
+	"⠍⡐"
+	"⢋⠠"
+	"⡋⢀"
+	"⠍⡁"
+	"⢋⠁"
+	"⡋⠁"
+	"⠍⠉"
+	"⠋⠉"
+	"⠋⠉"
+	"⠉⠙"
+	"⠉⠙"
+	"⠉⠩"
+	"⠈⢙"
+	"⠈⡙"
+	"⠈⠩"
+	"⠀⢙"
+	"⠀⡙"
+	"⠀⠩"
+	"⠀⢘"
+	"⠀⡘"
+	"⠀⠨"
+	"⠀⢐"
+	"⠀⡐"
+	"⠀⠠"
+	"⠀⢀"
+	"⠀⡀"
+)
+
+echo ""
+length="${#dots[@]}"
+circles_length="${#circles[@]}"
+# count=$length
+count=0
+circles_count=0
+
+while [[ $current_time -lt $finish_time ]]; do
+	current_time=$SECONDS
+	remaining_time_in_sec=$((finish_time - current_time))
+	remaining_time=$((remaining_time_in_sec / 60))
+	progress=$((current_time * 100 / finish_time))
+	progress_gap=$((100 - progress))
+	progress=$((progress / 2))
+	progress_gap=$((progress_gap / 2))
+	remaining_gap=$((50 - progress_gap - progress)) # Could have used mod %
+	progress_gap=$((progress_gap + remaining_gap))
+
+	echo -en "\e[1A\e[0G\e[2K"
+	count=$((count + 1))
+	[[ $count -eq $((length - 1)) ]] && count=0
+	circles_count=$((circles_count + 1))
+	[[ $circles_count -eq $((circles_length - 1)) ]] && circles_count=0
+	echo -en "${dots[$count]}"
+	echo -en "\e[38;5;2m"
+	for ((i = 0; i < progress; i++)); do
+		echo -en "="
+	done
+	echo -en ">\e[38;5;3m"
+	echo -n "${circles[$circles_count]}"
+	echo -en "\e[0m"
+	for ((i = 0; i < progress_gap; i++)); do
+		echo -en "-"
+	done
+	echo "|$((progress * 2))%|$remaining_time mins|${remaining_time_in_sec} sec|"
+
+	sleep 0.05
+done
+
+exit 0

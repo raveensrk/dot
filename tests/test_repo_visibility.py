@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 
 
-PATH = Path(__file__).resolve().parents[1] / "script" / ",repo_visibility"
+PATH = Path(__file__).resolve().parents[1] / "script" / "repo_visibility"
 LOADER = importlib.machinery.SourceFileLoader("repo_visibility", str(PATH))
 SPEC = importlib.util.spec_from_loader(LOADER.name, LOADER)
 APP = importlib.util.module_from_spec(SPEC)

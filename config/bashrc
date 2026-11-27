@@ -74,7 +74,7 @@ alias tree3="find . -print | sed -e 's;[^/]*/;|____;g;s;____|; |;g'" # https://g
 # and more, with no warning and exit 0 — a backup can look fine while missing
 # your git history. Add it explicitly when you actually want that filter.
 alias rsync="rsync -azhPvu"
-alias ,reload_bash="source ~/.bash_profile"
+alias reload_bash="source ~/.bash_profile"
 alias q="exit"
 alias lg=lazygit
 alias grep="grep --color"
@@ -87,7 +87,7 @@ alias hexdump="hexdump -Cv"
 alias compress="tar -cvza -f "
 alias ls=eza
 alias l="eza -lAh"
-alias ,claude_yolo="claude --permission-mode bypassPermissions"
+alias claude_yolo="claude --permission-mode bypassPermissions"
 # agent1's public aliases (~/repos/agent1/config/bashrc.sh); skipped when absent.
 # shellcheck disable=1091
 [[ -r $HOME/repos/agent1/config/bashrc.sh ]] && source "$HOME/repos/agent1/config/bashrc.sh"
@@ -314,10 +314,10 @@ fi
 # shellcheck disable=1091
 source "$DOT/config/pi-completion.sh"
 
-alias ,pi_grok="pi --model xai/grok-4.7:xhigh"
-alias ,pi_gpt="pi --model openai-codex/gpt-6.1-sol:max"
+alias pi_grok="pi --model xai/grok-4.7:xhigh"
+alias pi_gpt="pi --model openai-codex/gpt-6.1-sol:max"
 # bare pi: no tools, extensions, skills, templates, themes, context files, session
-alias ,pi_bare="pi -nt -nc -ne -np -ns --no-session --no-themes"
-alias ,himalaya="RUST_LOG=error himalaya"
-alias ,himalaya-tui-all="himalaya-tui && himalaya-tui -a Blog && himalaya-tui -a icloud"
+alias pi_bare="pi -nt -nc -ne -np -ns --no-session --no-themes"
+alias himalaya="RUST_LOG=error himalaya"
+alias himalaya_tui_all="himalaya-tui && himalaya-tui -a Blog && himalaya-tui -a icloud"
 export PATH="$HOME/go/bin:$PATH"
