@@ -25,7 +25,14 @@ while (($#)); do
 done
 ((${#files[@]})) || { echo "pages_open: no file given; see --help" >&2; exit 2; }
 
-open -a Pages "${files[@]}"
+# Pages imports a .docx as a new untitled document on every open, so a
+# re-run would add a duplicate tab. Open only files not already showing.
+for f in "${files[@]}"; do
+  n=$(basename "$f"); n=${n%.*}
+  if ! osascript -e "tell application \"System Events\" to (exists process \"Pages\") and (exists window \"$n\" of process \"Pages\")" 2>/dev/null | grep -q true; then
+    open -a Pages "$f"
+  fi
+done
 
 # Right screen's visible frame, in top-left screen coordinates.
 read -r x y w h < <(osascript -l JavaScript -e '
@@ -77,6 +84,13 @@ on run argv
       key code 36
       delay 0.5
       key code 53
+      delay 0.5
+      -- Clear the found-text highlight; the view stays scrolled there.
+      try
+        click menu item "Deselect All" of menu "Edit" of menu bar 1
+      on error
+        key code 53
+      end try
     end if
     set {px, py} to position of win
     set {sw, sh} to size of win
