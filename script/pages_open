@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# ,pages_open - open files in Pages on the right-hand monitor, maximized.
+# pages_open - open files in Pages on the right-hand monitor, maximized.
 #
-# Usage: ,pages_open FILE... [--find TEXT]
+# Usage: pages_open FILE... [--find TEXT]
 #   --find TEXT  after opening, run Pages' Find for TEXT to scroll there.
 #
 # "Right monitor" is the screen whose left edge is furthest right. The window
@@ -13,12 +13,12 @@ files=()
 while (($#)); do
   case "$1" in
     --find) find_text="${2:?--find needs text}"; shift 2 ;;
-    -h|--help) echo "Usage: ,pages_open FILE... [--find TEXT]  (help: long help)"; exit 0 ;;
+    -h|--help) echo "Usage: pages_open FILE... [--find TEXT]  (help: long help)"; exit 0 ;;
     help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) files+=("$1"); shift ;;
   esac
 done
-((${#files[@]})) || { echo ",pages_open: no file given; see --help" >&2; exit 2; }
+((${#files[@]})) || { echo "pages_open: no file given; see --help" >&2; exit 2; }
 
 open -a Pages "${files[@]}"
 
