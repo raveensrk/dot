@@ -81,7 +81,12 @@ one() {
       git -C "$repo" worktree prune
       git -C "$repo" worktree add --detach "$src" HEAD
     fi
-    git -C "$src" checkout --detach --force "$head" && git -C "$src" clean -fd
+    # Submodules (lib/ in the my_diary apps) are checked out at the commit's
+    # pointers; recursion is off for the checkout itself, as a fresh worktree
+    # has no submodule repos yet.
+    git -C "$src" -c submodule.recurse=false checkout --detach --force "$head" &&
+      git -C "$src" submodule update --init --recursive --force &&
+      git -C "$src" clean -ffd
   } >"$log" 2>&1 || { echo "  could not prepare the clean copy"; echo failed >"$run/$name"; return; }
 
   if ! (cd "$src" && ./install.sh) >>"$log" 2>&1; then
