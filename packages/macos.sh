@@ -32,6 +32,7 @@ packages=(
 	curl
 	cyrus-sasl
 	dialog
+	dockutil
 	ffmpeg
 	ffmpegthumbnailer
 	findutils
