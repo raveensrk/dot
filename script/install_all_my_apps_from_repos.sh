@@ -68,6 +68,25 @@ quit_app() {
   return 0
 }
 
+# Fill SRC's submodule folders with the files at its commit's pointers, taken
+# with git archive from the repo's own checked-out submodule. No submodule
+# clone happens (git's clone of a submodule inside a worktree fails), so no
+# network, and a broken URL in .gitmodules does not matter. Files only: the
+# build gets them, not the submodule's history.
+submodules() {
+  local repo=$1 src=$2 key path sha
+  [ -f "$src/.gitmodules" ] || return 0
+  while read -r key path; do
+    sha=$(git -C "$src" ls-tree HEAD -- "$path" | awk '$2 == "commit" {print $3}')
+    [ -n "$sha" ] || continue
+    rm -rf "${src:?}/$path" && mkdir -p "$src/$path"
+    git -C "$repo/$path" archive "$sha" | tar -x -C "$src/$path" || {
+      echo "submodule $path: commit $sha is not in $repo/$path; run git submodule update there"
+      return 1
+    }
+  done < <(git -C "$src" config -f .gitmodules --get-regexp '^submodule\..*\.path$')
+}
+
 # Build and install one repo. Prints its lines to stdout; writes built,
 # failed or skipped to $run/<name>.
 one() {
@@ -81,12 +100,11 @@ one() {
       git -C "$repo" worktree prune
       git -C "$repo" worktree add --detach "$src" HEAD
     fi
-    # Submodules (lib/ in the my_diary apps) are checked out at the commit's
-    # pointers; recursion is off for the checkout itself, as a fresh worktree
-    # has no submodule repos yet.
+    # Recursion is off: submodules (lib/ in the my_diary apps) are filled in
+    # by submodules() below.
     git -C "$src" -c submodule.recurse=false checkout --detach --force "$head" &&
-      git -C "$src" submodule update --init --recursive --force &&
-      git -C "$src" clean -ffd
+      git -C "$src" -c submodule.recurse=false clean -ffd &&
+      submodules "$repo" "$src"
   } >"$log" 2>&1 || { echo "  could not prepare the clean copy"; echo failed >"$run/$name"; return; }
 
   if ! (cd "$src" && ./install.sh) >>"$log" 2>&1; then
