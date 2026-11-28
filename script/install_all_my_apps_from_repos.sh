@@ -2,8 +2,10 @@
 # install_all_my_apps_from_repos.sh - build and install every app from ~/repos.
 #
 # Usage: install_all_my_apps_from_repos.sh [--force] [--list] [--jobs N] [REPO...]
-#   REPO     only these repos (names under ~/repos); default: every repo
-#            with an executable install.sh
+#   REPO     only these repos (names under ~/repos, or GROUP/NAME for a repo
+#            in a plain folder such as my_diary/); default: every repo with
+#            an executable install.sh, and every one a level down in a
+#            folder of ~/repos that is not itself a repo
 #   --force  rebuild even when the last commit did not change
 #   --list   print each repo and whether it would build, then stop
 #   --jobs N build N repos at once (default 4; each build uses several cores)
@@ -54,7 +56,15 @@ trap 'rm -rf "$run"' EXIT
 if ((${#names[@]} == 0)); then
   for d in "$repos_dir"/*/; do
     d="${d%/}"
-    [ -d "$d/.git" ] && [ -x "$d/install.sh" ] && names+=("$(basename "$d")")
+    if [ -d "$d/.git" ]; then
+      [ -x "$d/install.sh" ] && names+=("$(basename "$d")")
+    else
+      # A plain folder of repos, such as my_diary/: look one level down.
+      for e in "$d"/*/; do
+        e="${e%/}"
+        [ -d "$e/.git" ] && [ -x "$e/install.sh" ] && names+=("$(basename "$d")/$(basename "$e")")
+      done
+    fi
   done
 fi
 
@@ -87,10 +97,15 @@ submodules() {
   done < <(git -C "$src" config -f .gitmodules --get-regexp '^submodule\..*\.path$')
 }
 
+# A name as one file name: my_diary/diet_tracker -> my_diary__diet_tracker.
+key() { printf '%s' "${1//\//__}"; }
+
 # Build and install one repo. Prints its lines to stdout; writes built,
-# failed or skipped to $run/<name>.
+# failed or skipped to $run/<key>.
 one() {
-  local name=$1 repo="$repos_dir/$1" src="$home/src/$1" log="$home/logs/$1.log" tree head
+  local name=$1 k
+  k=$(key "$1")
+  local repo="$repos_dir/$1" src="$home/src/$k" log="$home/logs/$k.log" tree head
   head=$(git -C "$repo" rev-parse HEAD)
   tree=$(git -C "$repo" rev-parse 'HEAD^{tree}')
   echo "$name: building ${head:0:7} (log: $log)"
@@ -105,14 +120,14 @@ one() {
     git -C "$src" -c submodule.recurse=false checkout --detach --force "$head" &&
       git -C "$src" -c submodule.recurse=false clean -ffd &&
       submodules "$repo" "$src"
-  } >"$log" 2>&1 || { echo "  could not prepare the clean copy"; echo failed >"$run/$name"; return; }
+  } >"$log" 2>&1 || { echo "  could not prepare the clean copy"; echo failed >"$run/$k"; return; }
 
   if ! (cd "$src" && ./install.sh) >>"$log" 2>&1; then
     echo "  FAILED:"; tail -n 5 "$log" | sed 's/^/    /'
-    echo failed >"$run/$name"; return
+    echo failed >"$run/$k"; return
   fi
-  echo "$tree" >"$home/state/$name.tree"
-  echo built >"$run/$name"
+  echo "$tree" >"$home/state/$k.tree"
+  echo built >"$run/$k"
   while IFS= read -r app; do
     echo "  installed $app"
     if [[ "$app" == *.app ]] && quit_app "$app"; then
@@ -123,15 +138,16 @@ one() {
 
 todo=()
 for name in "${names[@]}"; do
+  k=$(key "$name")
   repo="$repos_dir/$name"
   if [ ! -x "$repo/install.sh" ] || [ ! -d "$repo/.git" ]; then
-    echo "$name: no executable install.sh, skipped"; echo skipped >"$run/$name"; continue
+    echo "$name: no executable install.sh, skipped"; echo skipped >"$run/$k"; continue
   fi
   if ! tree=$(git -C "$repo" rev-parse 'HEAD^{tree}' 2>/dev/null); then
-    echo "$name: no commit, skipped"; echo skipped >"$run/$name"; continue
+    echo "$name: no commit, skipped"; echo skipped >"$run/$k"; continue
   fi
-  if ((force == 0)) && [ "$tree" = "$(cat "$home/state/$name.tree" 2>/dev/null)" ]; then
-    echo "$name: up to date"; echo skipped >"$run/$name"; continue
+  if ((force == 0)) && [ "$tree" = "$(cat "$home/state/$k.tree" 2>/dev/null)" ]; then
+    echo "$name: up to date"; echo skipped >"$run/$k"; continue
   fi
   if ((list)); then echo "$name: would build $(git -C "$repo" rev-parse --short HEAD)"; continue; fi
   todo+=("$name")
@@ -150,13 +166,14 @@ wait
 built=() skipped=() failed=()
 for f in "$run"/*; do
   [ -e "$f" ] || continue
+  b=$(basename "$f")
   case "$(cat "$f")" in
-    built) built+=("$(basename "$f")") ;;
-    failed) failed+=("$(basename "$f")") ;;
-    *) skipped+=("$(basename "$f")") ;;
+    built) built+=("${b//__//}") ;;
+    failed) failed+=("${b//__//}") ;;
+    *) skipped+=("${b//__//}") ;;
   esac
 done
 echo
 echo "built ${#built[@]}, up to date or skipped ${#skipped[@]}, failed ${#failed[@]}"
-for f in "${failed[@]}"; do echo "  failed: $f ($home/logs/$f.log)"; done
+for f in "${failed[@]}"; do echo "  failed: $f ($home/logs/$(key "$f").log)"; done
 ((${#failed[@]} == 0))
