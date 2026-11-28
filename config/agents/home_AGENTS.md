@@ -2,7 +2,7 @@
 
 Machine-wide instructions for any agent working under `~`.
 
-Before doing anything else, read and follow [Common instructions](~/repos/agent1/common.md).
+Before doing anything else, read and follow [Common instructions](~/repos/agent1/docs/rules/README.md).
 
 Also read:
 

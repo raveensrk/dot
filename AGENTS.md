@@ -2,7 +2,7 @@
 
 ## Common rules
 
-At session start, read `~/repos/agent1/common.md` and follow it.
+At session start, read `~/repos/agent1/docs/rules/README.md` and follow it.
 
 ## Goal
 
