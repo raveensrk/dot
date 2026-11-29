@@ -11,7 +11,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "jq -c '{ts: (now|strflocaltime(\"%Y-%m-%dT%H:%M:%S%z\")), session_id}' >> ~/.claude/question_log.jsonl 2>/dev/null || true",
+            "command": "~/dot/config/claude/question_guard.sh",
             "timeout": 5
           }
         ]
