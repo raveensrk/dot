@@ -6,6 +6,8 @@
 #
 # stdin: the hook payload (JSON). Test: QUESTION_LOG=FILE question_guard.sh < payload.json
 
+case "${1:-}" in -h|--help) sed -n '2s/^# \{0,1\}//p' "$0"; exit 0;; help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0;; esac
+
 LOG="${QUESTION_LOG:-$HOME/.claude/question_log.jsonl}"
 GAP=60
 FORMAT="%Y-%m-%dT%H:%M:%S%z"
