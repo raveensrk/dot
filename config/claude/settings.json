@@ -12,7 +12,7 @@
           {
             "type": "command",
             "command": "~/dot/config/claude/question_guard.sh",
-            "timeout": 5
+            "timeout": 90
           }
         ]
       }
