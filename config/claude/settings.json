@@ -11,7 +11,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "jq -c '{ts: (now|strflocaltime(\"%Y-%m-%dT%H:%M:%S%z\")), session_id, cwd, questions: [.tool_input.questions[]?.question]}' >> ~/.claude/question_log.jsonl 2>/dev/null || true",
+            "command": "jq -c '{ts: (now|strflocaltime(\"%Y-%m-%dT%H:%M:%S%z\")), session_id}' >> ~/.claude/question_log.jsonl 2>/dev/null || true",
             "timeout": 5
           }
         ]
