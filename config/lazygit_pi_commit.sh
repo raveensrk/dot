@@ -56,6 +56,7 @@ prompt='Write a Conventional Commits message (type(scope): subject, e.g. feat: .
 msg=
 if command -v claude >/dev/null; then
   msg=$(printf '%s' "$d" | claude -p --no-session-persistence --tools "" \
+    --setting-sources "" --strict-mcp-config \
     --model claude-opus-5-5 --effort low "$prompt") || msg=
 fi
 if [[ -z $msg ]]; then
