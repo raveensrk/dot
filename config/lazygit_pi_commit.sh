@@ -30,12 +30,25 @@ if [[ -n $message_only ]]; then
   if [[ -f $real ]]; then cp "$real" "$idx"; else rm -f "$idx"; fi
   GIT_INDEX_FILE=$idx git add -A
   d=$(GIT_INDEX_FILE=$idx git diff --cached)
+  stat=$(GIT_INDEX_FILE=$idx git diff --cached --stat)
 else
   d=$(git diff --cached)
+  stat=$(git diff --cached --stat)
 fi
 if [[ -z "$d" ]]; then
   if [[ -n $message_only ]]; then echo "Nothing to commit" >&2; else echo "Nothing staged"; fi
   exit 1
+fi
+
+# A huge diff (a data import) overflows the model's prompt: send the file
+# list and only the first part of the diff body.
+max_diff_chars=200000
+if (( ${#d} > max_diff_chars )); then
+  d="Diff stat (all files):
+$stat
+
+Diff body, cut to the first $max_diff_chars of ${#d} characters:
+${d:0:max_diff_chars}"
 fi
 
 prompt='Write a Conventional Commits message (type(scope): subject, e.g. feat: ..., fix: ...) for this staged diff. Output only the message. No markdown fences. Only Plain Text.'
