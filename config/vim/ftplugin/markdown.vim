@@ -4,25 +4,19 @@ let g:vim_markdown_borderless_table = 0
 let g:vim_markdown_conceal_code_blocks = 0
 let g:vim_markdown_auto_insert_bullets = 0
 let g:vim_markdown_new_list_item_indent = 0
-setlocal conceallevel=0
-" setlocal conceallevel=2
-setlocal formatprg=mdformat\ -
+" Conceal draws fancy bullets and rules (after/syntax/markdown.vim); the
+" cursor line shows the raw text.
+setlocal conceallevel=2
+setlocal concealcursor=
 setlocal wrap
 setlocal spell
 
-function! s:Format(line1,line2) abort
-	let save_cursor = getcurpos()
-	execute a:line1 . ',' . a:line2 . '!mdformat --wrap 80 -'
-	call setpos('.', save_cursor)
-endfunction
-silent command! -buffer -bar -range=% Format call s:Format(<line1>,<line2>)
 " silent autocmd BufRead resume*.md let b:vim_markdown_folding_disabled=0
 let b:surround_49 = "```\r```" " Number 1 Key
 
 
 autocmd BufEnter *.md syntax match SpecialKey   /^-\ \[x\].*/
 autocmd BufEnter *.md syntax match Removed   /^-\ \[o\].*/
-" autocmd BufWritePre *.md silent Format
 highlight! link htmlBold htmlH1
 highlight! link htmlItalic Question
 
