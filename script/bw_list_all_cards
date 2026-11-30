@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# bw_list_all_cards - print every card saved in Bitwarden as pretty JSON,
+# or add a note to one card.
+#
+# Usage: bw_list_all_cards [SEARCH]
+#        bw_list_all_cards --add-note CARD "TEXT"
+#        bw_list_all_cards --edit-note CARD
+#   SEARCH  only cards whose item matches SEARCH (e.g. icici)
+#   --add-note  add TEXT as a new line in the notes of CARD (name, part of
+#           the name, or id); CARD must match exactly one card
+#   --edit-note  open the notes of CARD in $EDITOR (default vim); saved
+#           when the editor closes
+#
+# Needs: bw (logged in), jq. Unlocks the vault if BW_SESSION is not set.
+set -euo pipefail
+
+die() { echo "bw_list_all_cards: $*" >&2; exit 1; }
+
+command -v bw >/dev/null || die "bw not installed"
+command -v jq >/dev/null || die "jq not installed"
+
+unlock() {
+  if [[ -z "${BW_SESSION:-}" ]] || ! bw unlock --check >/dev/null 2>&1; then
+    BW_SESSION="$(bw unlock --raw)"
+    export BW_SESSION
+  fi
+}
+
+cards() {  # cards [SEARCH] -> JSON array of card items
+  local search=()
+  [[ -n "${1:-}" ]] && search=(--search "$1")
+  bw list items "${search[@]}" | jq '[.[] | select(.type == 3)]'
+}
+
+case "${1:-}" in
+  -h|--help) sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 0 ;;
+  --add-note|--edit-note)
+    if [[ "$1" == --add-note ]]; then
+      [[ $# -eq 3 ]] || die 'usage: bw_list_all_cards --add-note CARD "TEXT"'
+    else
+      [[ $# -eq 2 ]] || die 'usage: bw_list_all_cards --edit-note CARD'
+    fi
+    unlock
+    matches="$(cards "$2")"
+    count="$(jq length <<<"$matches")"
+    if [[ "$count" -ne 1 ]]; then
+      echo "bw_list_all_cards: '$2' matches $count cards; use a name or id from:" >&2
+      jq -r '.[] | "  \(.id)  \(.name)"' <<<"$matches" >&2
+      [[ "$count" -eq 0 ]] && jq -r '.[] | "  \(.id)  \(.name)"' <<<"$(cards)" >&2
+      exit 1
+    fi
+    id="$(jq -r '.[0].id' <<<"$matches")"
+    if [[ "$1" == --add-note ]]; then
+      text="$3"
+      jq_set='.notes = (if (.notes // "") == "" then $t else .notes + "\n" + $t end)'
+    else
+      mkdir -p "$HOME/tmp"
+      tmp="$(mktemp "$HOME/tmp/bw_note.XXXXXX")"
+      trap 'rm -f "$tmp"' EXIT
+      jq -r '.[0].notes // ""' <<<"$matches" >"$tmp"
+      "${EDITOR:-vim}" "$tmp"
+      text="$(<"$tmp")"
+      jq_set='.notes = (if $t == "" then null else $t end)'
+    fi
+    jq --arg t "$text" ".[0] | $jq_set" <<<"$matches" \
+      | bw encode | bw edit item "$id" \
+      | jq '{name, notes}'
+    bw sync >/dev/null
+    ;;
+  *)
+    unlock
+    cards "${1:-}" | jq '[ .[] | {
+        name,
+        brand: .card.brand,
+        cardholder: .card.cardholderName,
+        number: .card.number,
+        expiry: "\(.card.expMonth // "?")/\(.card.expYear // "?")",
+        cvv: .card.code,
+        notes
+    } ] | sort_by(.name)'
+    ;;
+esac
