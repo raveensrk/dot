@@ -2,9 +2,10 @@
 
 """One sample through both transclude tools: the vim plugin and the Pandoc filter.
 
-The vim plugin expands [](#id) and [](path#id) when text is yanked; the Pandoc
+The vim plugin expands ![](#id) and ![](path#id) when text is yanked; the Pandoc
 filter expands them in the output. Both must give the same text, so the yanked
-sample and the filtered sample are rendered to HTML and compared.
+sample and the filtered sample are rendered to HTML and compared. Both must
+also warn about the same unresolved references.
 """
 
 from __future__ import annotations
@@ -25,16 +26,19 @@ MAIN = """\
 
 [First wins.]{#twice} [Second loses.]{#twice}
 
-Same file: [](#here) and again [](#here).
-Other file: [](../notes.md#battery).
-Same folder: [](deep.md#deep).
-Space in path: [](../my%20dir/spaced.md#sp).
-Absolute: [](ABS/notes.md#battery).
-Duplicate id: [](#twice).
-Attributes on the span: [](../notes.md#classed).
+Same file: ![](#here) and again ![](#here).
+Other file: ![](../notes.md#battery).
+Same folder: ![](deep.md#deep).
+Space in path: ![](../my%20dir/spaced.md#sp).
+Absolute: ![](ABS/notes.md#battery).
+Duplicate id: ![](#twice).
+Attributes on the span: ![](../notes.md#classed).
+Empty link stays: [](#here).
 Labelled link stays: [see](../notes.md#battery).
-Missing file stays: [](missing.md#x).
-Missing id stays: [](../notes.md#nope) and [](#nope).
+Image with alt stays: ![alt](#here).
+Picture stays: ![](pic.svg#layer).
+Missing file stays: ![](missing.md#x).
+Missing id stays: ![](../notes.md#nope) and ![](#nope).
 """
 
 NOTES = """\
@@ -50,8 +54,15 @@ YANK = """\
 set filetype=markdown
 normal! ggVGy
 call writefile(getreg('"', 1, 1), 'yanked.md')
+call writefile(g:mdtransclude_warnings, 'warnings.txt')
 qa!
 """
+
+WARNINGS = [
+    "transclude: cannot read missing.md",
+    "transclude: no span #nope in ../notes.md",
+    "transclude: no span #nope in this file",
+]
 
 
 @unittest.skipUnless(shutil.which("vim") and shutil.which("pandoc"), "needs vim and pandoc")
@@ -75,21 +86,23 @@ class MdTranscludeTest(unittest.TestCase):
             stdin=subprocess.DEVNULL, capture_output=True,
         )
         cls.yanked = (cls.sub / "yanked.md").read_text()
-        cls.vim_html = cls.pandoc("yanked.md")
-        cls.filter_html = cls.pandoc("main.md", "--lua-filter", str(FILTER))
+        cls.vim_warnings = (cls.sub / "warnings.txt").read_text().splitlines()
+        cls.vim_html = cls.pandoc("yanked.md").stdout
+        filtered = cls.pandoc("main.md", "--lua-filter", str(FILTER))
+        cls.filter_html = filtered.stdout
+        cls.filter_stderr = filtered.stderr
 
     @classmethod
     def tearDownClass(cls) -> None:
         cls.tmp.cleanup()
 
     @classmethod
-    def pandoc(cls, *args: str) -> str:
-        done = subprocess.run(
+    def pandoc(cls, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
             ["pandoc", "-f", "markdown", "-t", "html", "--wrap=none", *args],
             cwd=cls.sub, check=True, timeout=30,
             stdin=subprocess.DEVNULL, capture_output=True, text=True,
         )
-        return done.stdout
 
     def test_vim_and_pandoc_agree(self) -> None:
         self.assertEqual(self.vim_html, self.filter_html)
@@ -106,14 +119,36 @@ class MdTranscludeTest(unittest.TestCase):
 
     def test_leaves_alone(self) -> None:
         html = self.filter_html
+        self.assertIn('Empty link stays: <a href="#here"></a>.', html)
         self.assertIn('<a href="../notes.md#battery">see</a>', html)
-        self.assertIn('<a href="missing.md#x"></a>', html)
-        self.assertIn('<a href="../notes.md#nope"></a>', html)
-        self.assertIn('<a href="#nope"></a>', html)
+        self.assertIn('<img src="#here" alt="alt" />', html)
+        self.assertIn('src="pic.svg#layer"', html)
+        self.assertIn('src="missing.md#x"', html)
+        self.assertIn('src="../notes.md#nope"', html)
+        self.assertIn('src="#nope"', html)
 
     def test_yank_keeps_unknown_references_as_typed(self) -> None:
-        self.assertIn("Missing file stays: [](missing.md#x).", self.yanked)
-        self.assertIn("Missing id stays: [](../notes.md#nope) and [](#nope).", self.yanked)
+        self.assertIn("Picture stays: ![](pic.svg#layer).", self.yanked)
+        self.assertIn("Missing file stays: ![](missing.md#x).", self.yanked)
+        self.assertIn("Missing id stays: ![](../notes.md#nope) and ![](#nope).", self.yanked)
+
+    def test_vim_warns(self) -> None:
+        self.assertEqual(self.vim_warnings, WARNINGS)
+
+    def test_pandoc_warns(self) -> None:
+        lines = [line for line in self.filter_stderr.splitlines() if "transclude:" in line]
+        self.assertEqual(len(lines), len(WARNINGS), self.filter_stderr)
+        for warning, line in zip(WARNINGS, lines):
+            self.assertIn(warning, line)
+
+    def test_pandoc_fail_if_warnings(self) -> None:
+        done = subprocess.run(
+            ["pandoc", "-f", "markdown", "-t", "html", "--fail-if-warnings",
+             "--lua-filter", str(FILTER), "main.md"],
+            cwd=self.sub, timeout=30,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        )
+        self.assertNotEqual(done.returncode, 0)
 
 
 if __name__ == "__main__":
