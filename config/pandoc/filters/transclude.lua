@@ -16,15 +16,20 @@
 -- A reference stays an empty image when the file or the target is not found,
 -- or when a block target is referred to from inside a line of text, and a
 -- warning names it; --fail-if-warnings turns that into a failure.
--- Heading ids Pandoc makes up by itself (## Care -> #care) work here but
--- not in the Vim plugin; write the id to have both agree.
+-- A heading id Pandoc makes up by itself (## Care -> #care) is a target too.
 -- Left alone: an image with alt text, ![alt](#battery), a link, [](#battery),
 -- and a path to a picture, ![](pic.svg#layer).
 --
 -- Run: pandoc main.md --lua-filter=transclude.lua
 -- ~/dot/install.sh links this file into Pandoc's user data directory.
--- Same syntax on yank in Vim: ~/dot/config/vim/plugin/md_transclude.vim
--- Both are held to one sample by ~/dot/tests/test_md_transclude.py.
+--
+-- Metadata, for a caller that hands in a piece of a file on stdin:
+--   -M transclude-here=FILE  read the targets of ![](#id) from FILE, not
+--                            from the input
+--   -M transclude-base=DIR   folder that relative paths start from
+-- The Vim plugin ~/dot/config/vim/plugin/md_transclude.vim runs this filter
+-- that way on yank. Both are held to one sample by
+-- ~/dot/tests/test_md_transclude.py.
 
 local files = {} -- path -> targets, or false for an unreadable file
 
@@ -74,7 +79,10 @@ local function targets(doc)
   return found
 end
 
+local base_dir = nil -- from -M transclude-base
+
 local function base()
+  if base_dir then return base_dir end
   local input = PANDOC_STATE.input_files[1]
   if not input or input == "-" then return "." end
   return pandoc.path.directory(input)
@@ -100,8 +108,17 @@ local function load(path)
   return files[path]
 end
 
+-- The string value of metadata key, taken out of doc; nil when not given.
+local function option(doc, key)
+  local value = doc.meta[key]
+  doc.meta[key] = nil
+  return value and pandoc.utils.stringify(value) or nil
+end
+
 function Pandoc(doc)
-  local here = targets(doc)
+  base_dir = option(doc, "transclude-base")
+  local here_file = option(doc, "transclude-here")
+  local here = here_file and load(here_file) or targets(doc)
 
   -- What image el refers to: "inline" or "block", its content, and a name
   -- for warnings. Nothing when el is no reference or it cannot be resolved.

@@ -2,10 +2,11 @@
 
 """One sample through both transclude tools: the vim plugin and the Pandoc filter.
 
-The vim plugin expands ![](#id) and ![](path#id) when text is yanked; the Pandoc
-filter expands them in the output. Both must give the same text, so the yanked
-sample and the filtered sample are rendered to HTML and compared. Both must
-also warn about the same unresolved references.
+The vim plugin expands ![](#id) and ![](path#id) when text is yanked, by
+running the Pandoc filter on each reference; the filter expands them in
+Pandoc's output. Both must give the same text, so the yanked sample and the
+filtered sample are rendered to HTML and compared. Both must also warn about
+the same unresolved references.
 """
 
 from __future__ import annotations
