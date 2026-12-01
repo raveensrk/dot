@@ -15,7 +15,9 @@
 #   4. pi patch  lib/pi_timeout_label.py; skipped when pi is not Homebrew's
 #   5. Racket    Markdown docs in ~/.local/share/doc/racket (lib/racket_docs.sh);
 #                skipped when present, unless --force, or when raco is missing
-#   6. packages  only with --packages: packages/macos.sh or packages/ubuntu.sh, then
+#   6. Pandoc    link config/pandoc/filters/*.lua into Pandoc's user data
+#                directory, so --lua-filter=NAME.lua works (lib/pandoc.sh)
+#   7. packages  only with --packages: packages/macos.sh or packages/ubuntu.sh, then
 #                config/vim/plugin/install_vim_plugins.sh. These have no dry run,
 #                so a dry run only names them. They need a network, and sudo.
 # A dry run runs every step without --apply and prints its plan; an installer
@@ -23,7 +25,7 @@
 # runs from its own folder with no keyboard input, so one that asks a question
 # fails instead of waiting. The first failure stops the run.
 # Env: HOME, XDG_CONFIG_HOME (Ghostty, default ~/.config), XDG_DATA_HOME (Racket
-# docs, default ~/.local/share), AGENT1 (agent1 repo).
+# docs and Pandoc filters, default ~/.local/share), AGENT1 (agent1 repo).
 # Exit: 0 done. 2 unknown argument. Otherwise the failing step's status.
 
 set -PCeuo pipefail
@@ -94,6 +96,11 @@ step "Racket Markdown docs"
 # shellcheck source=lib/racket_docs.sh
 . "$dot/lib/racket_docs.sh"
 racket_docs_install
+
+step "Pandoc filters"
+# shellcheck source=lib/pandoc.sh
+. "$dot/lib/pandoc.sh"
+pandoc_install
 
 if [ "$packages" = 1 ]; then
 	case "$(uname -s)" in

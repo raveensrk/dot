@@ -5,7 +5,8 @@
 -- Output shows the span's text in place of each reference. A link with a
 -- label, [see](#battery), stays a link. An id with no span stays as it is.
 --
--- Run: pandoc main.md --lua-filter="$HOME/dot/config/pandoc/filters/transclude.lua"
+-- Run: pandoc main.md --lua-filter=transclude.lua
+-- ~/dot/install.sh links this file into Pandoc's user data directory.
 -- Same syntax on yank in Vim: ~/dot/config/vim/plugin/md_transclude.vim
 local defs = {}
 
