@@ -132,6 +132,9 @@ if ! grep -q '^Launched application with ' "$work/run.txt" && [ $launched != 0 ]
   if grep -q 'has not been explicitly trusted\|invalid code signature' "$work/run.txt"; then
     die "installed, but the phone refused to start it; trust the developer in Settings, General, VPN & Device Management"
   fi
+  if grep -q 'BSErrorCodeDescription = Locked' "$work/run.txt"; then
+    die "installed, but the phone is locked, so it was not started; unlock the phone and open the app there, or run this again"
+  fi
   tail -4 "$work/run.txt" >&2
   die "installed, but it did not start; see $work/run.txt"
 fi
