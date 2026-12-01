@@ -11,6 +11,7 @@
 " edits included; any other is read from disk.
 " A reference stays as it is when the file or the span is not found.
 " Same syntax in Pandoc output: ~/dot/config/pandoc/filters/transclude.lua
+" Both are held to one sample by ~/dot/tests/test_md_transclude.py.
 "
 " Settings (put in vimrc):
 "   let g:mdtransclude_enabled = 0   " start disabled (default 1)
