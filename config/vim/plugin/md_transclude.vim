@@ -4,8 +4,12 @@
 " Define a text once as a Pandoc span:   [Battery lasts 6 hours.]{#battery}
 " Refer to it with an empty link:        [](#battery)
 " Yanking text that holds [](#battery) puts the span's text in the register
-" in place of the reference. The buffer is never changed. An id with no span
-" in the buffer stays as it is.
+" in place of the reference. The buffer is never changed.
+" A span in another file:                [](notes.md#battery)
+" The path is relative to the folder of the file being edited, or absolute;
+" %20 stands for a space. A file open in Vim is read from its buffer, unsaved
+" edits included; any other is read from disk.
+" A reference stays as it is when the file or the span is not found.
 " Same syntax in Pandoc output: ~/dot/config/pandoc/filters/transclude.lua
 "
 " Settings (put in vimrc):
@@ -14,10 +18,27 @@
 
 let g:mdtransclude_enabled = get(g:, 'mdtransclude_enabled', 1)
 
-" Text of the span [text]{#id} in the current buffer, or v:null. Brackets
-" inside the text are balanced, so a span may hold links.
-function! s:SpanText(id) abort
-  let text = join(getline(1, '$'), "\n")
+" Lines of the file a reference names, or v:null. An empty path is the
+" current buffer.
+function! s:Lines(path) abort
+  if empty(a:path)
+    return getline(1, '$')
+  endif
+  let path = substitute(a:path, '%20', ' ', 'g')
+  if path !~# '^/'
+    let path = expand('%:p:h') . '/' . path
+  endif
+  let path = simplify(path)
+  if bufloaded(path)
+    return getbufline(path, 1, '$')
+  endif
+  return filereadable(path) ? readfile(path) : v:null
+endfunction
+
+" Text of the span [text]{#id} in lines, or v:null. Brackets inside the
+" text are balanced, so a span may hold links.
+function! s:SpanText(id, lines) abort
+  let text = join(a:lines, "\n")
   let close = match(text, '\V]{#' . escape(a:id, '\') . '\%(\[ \t]\[^}]\*\)\=}')
   if close < 0
     return v:null
@@ -38,16 +59,21 @@ function! s:SpanText(id) abort
   return v:null
 endfunction
 
-function! s:Expand(id, whole) abort
-  let found = s:SpanText(a:id)
+function! s:Expand(path, id, whole) abort
+  let lines = s:Lines(a:path)
+  if lines is v:null
+    return a:whole
+  endif
+  let found = s:SpanText(a:id, lines)
   return found is v:null ? a:whole : found
 endfunction
 
-" Lines with every [](#id) replaced by its span text.
+" Lines with every [](#id) and [](path#id) replaced by its span text.
 function! MdTranscludeExpand(lines) abort
   let text = join(a:lines, "\n")
-  let text = substitute(text, '\[\](#\([^)[:space:]]\+\))',
-        \ '\=s:Expand(submatch(1), submatch(0))', 'g')
+  let text = substitute(text,
+        \ '\[\](\([^)#[:space:]]*\)#\([^)[:space:]]\+\))',
+        \ '\=s:Expand(submatch(1), submatch(2), submatch(0))', 'g')
   return split(text, "\n", 1)
 endfunction
 
@@ -57,7 +83,7 @@ function! s:OnYank() abort
     return
   endif
   let old = v:event.regcontents
-  if match(old, '\[\](#') < 0
+  if match(old, '\[\]([^)]*#') < 0
     return
   endif
   let new = MdTranscludeExpand(old)
