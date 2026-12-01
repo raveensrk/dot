@@ -6,9 +6,18 @@
 -- A span in another file:          ![](notes.md#battery)
 -- The path is relative to the folder of the first input file (the current
 -- folder for stdin), or absolute; %20 stands for a space.
--- A reference stays an empty image when the file or the span is not found,
--- and a warning names it; --fail-if-warnings turns that into a failure.
--- The first span with an id wins.
+-- Block targets, pasted whole by a reference in a paragraph of its own:
+--   ::: {#tip}               a fenced div: the blocks inside it
+--   ## Care {#care}          a heading: the section under it, without the
+--                            heading, up to the next heading of the same or
+--                            a higher level
+-- A span wins over a div, a div over a heading; the first of each wins.
+-- Pasted text is not expanded again.
+-- A reference stays an empty image when the file or the target is not found,
+-- or when a block target is referred to from inside a line of text, and a
+-- warning names it; --fail-if-warnings turns that into a failure.
+-- Heading ids Pandoc makes up by itself (## Care -> #care) work here but
+-- not in the Vim plugin; write the id to have both agree.
 -- Left alone: an image with alt text, ![alt](#battery), a link, [](#battery),
 -- and a path to a picture, ![](pic.svg#layer).
 --
@@ -17,7 +26,7 @@
 -- Same syntax on yank in Vim: ~/dot/config/vim/plugin/md_transclude.vim
 -- Both are held to one sample by ~/dot/tests/test_md_transclude.py.
 
-local files = {} -- path -> { id -> inlines }, or false for an unreadable file
+local files = {} -- path -> targets, or false for an unreadable file
 
 local pictures = {
   svg = true, png = true, jpg = true, jpeg = true,
@@ -33,13 +42,32 @@ local function warn(message)
   end
 end
 
--- { id -> inlines } for every span with an id in doc.
-local function spans(doc)
-  local found = {}
+-- Every target in doc: spans { id -> inlines }, divs and heads { id -> blocks }.
+local function targets(doc)
+  local found = { spans = {}, divs = {}, heads = {} }
   doc:walk({
     Span = function(el)
-      if el.identifier ~= "" and not found[el.identifier] then
-        found[el.identifier] = el.content
+      if el.identifier ~= "" and not found.spans[el.identifier] then
+        found.spans[el.identifier] = el.content
+      end
+    end,
+    Div = function(el)
+      if el.identifier ~= "" and not found.divs[el.identifier] then
+        found.divs[el.identifier] = el.content
+      end
+    end,
+    Blocks = function(blocks)
+      for i, block in ipairs(blocks) do
+        local id = block.t == "Header" and block.identifier or ""
+        if id ~= "" and not found.heads[id] then
+          local body = pandoc.Blocks({})
+          for j = i + 1, #blocks do
+            local next = blocks[j]
+            if next.t == "Header" and next.level <= block.level then break end
+            body:insert(next)
+          end
+          found.heads[id] = body
+        end
       end
     end,
   })
@@ -52,7 +80,7 @@ local function base()
   return pandoc.path.directory(input)
 end
 
--- Spans of the Markdown file a reference names, or false.
+-- Targets of the Markdown file a reference names, or false.
 local function load(path)
   path = path:gsub("%%20", " ")
   if not pandoc.path.is_absolute(path) then
@@ -64,7 +92,7 @@ local function load(path)
     if fh then
       local text = fh:read("a")
       fh:close()
-      files[path] = spans(pandoc.read(text, "markdown"))
+      files[path] = targets(pandoc.read(text, "markdown"))
     else
       files[path] = false
     end
@@ -73,21 +101,45 @@ local function load(path)
 end
 
 function Pandoc(doc)
-  local here = spans(doc)
+  local here = targets(doc)
+
+  -- What image el refers to: "inline" or "block", its content, and a name
+  -- for warnings. Nothing when el is no reference or it cannot be resolved.
+  local function resolve(el)
+    if #el.caption ~= 0 then return nil end
+    local path, id = el.src:match("^([^#]*)#(.+)$")
+    if not id then return nil end
+    local ext = path:match("%.(%w+)$")
+    if ext and pictures[ext:lower()] then return nil end
+    local found = path == "" and here or load(path)
+    local name = "#" .. id .. " in " .. (path == "" and "this file" or path)
+    if not found then
+      warn("cannot read " .. path)
+    elseif found.spans[id] then
+      return "inline", found.spans[id], name
+    elseif found.divs[id] or found.heads[id] then
+      return "block", found.divs[id] or found.heads[id], name
+    else
+      warn("no target " .. name)
+    end
+  end
+
   return doc:walk({
+    traverse = "topdown",
+    -- A reference in a paragraph of its own. Always stops the walk here, so
+    -- the image below it is not resolved, and warned about, a second time.
+    Para = function(el)
+      if #el.content ~= 1 or el.content[1].t ~= "Image" then return nil end
+      local kind, content = resolve(el.content[1])
+      if kind == "block" then return content, false end
+      if kind == "inline" then return pandoc.Para(content), false end
+      return nil, false
+    end,
     Image = function(el)
-      if #el.caption ~= 0 then return nil end
-      local path, id = el.src:match("^([^#]*)#(.+)$")
-      if not id then return nil end
-      local ext = path:match("%.(%w+)$")
-      if ext and pictures[ext:lower()] then return nil end
-      local found = path == "" and here or load(path)
-      if not found then
-        warn("cannot read " .. path)
-      elseif not found[id] then
-        warn("no span #" .. id .. " in " .. (path == "" and "this file" or path))
-      else
-        return found[id]
+      local kind, content, name = resolve(el)
+      if kind == "inline" then return content, false end
+      if kind == "block" then
+        warn(name .. " is a block, the reference needs its own paragraph")
       end
     end,
   })

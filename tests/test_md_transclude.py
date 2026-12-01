@@ -39,12 +39,64 @@ Image with alt stays: ![alt](#here).
 Picture stays: ![](pic.svg#layer).
 Missing file stays: ![](missing.md#x).
 Missing id stays: ![](../notes.md#nope) and ![](#nope).
+
+Div from another file:
+
+![](../notes.md#tip)
+
+Section from another file:
+
+![](../notes.md#care)
+
+::: {#box}
+Boxed text.
+:::
+
+![](#box)
+
+Span in a paragraph of its own:
+
+![](#here)
+
+Block inside a line stays: ![](#box) here.
+Block on a line of a longer paragraph stays:
+![](#box)
 """
 
 NOTES = """\
 [Battery lasts **6 hours**.]{#battery}
 
 [Classed text.]{#classed .note}
+
+::: {.note #tip}
+Charge to **80%**.
+
+::: inner
+- one
+- two
+:::
+
+After the inner div.
+:::
+
+# Battery
+
+## Care {#care}
+
+Keep it cool.
+
+```
+## Not a heading {#care}
+:::
+```
+
+### Deep care
+
+Avoid heat.
+
+## Other
+
+Not in the section.
 """
 
 DEEP = "[Deep [link](http://example.com) text.]{#deep}\n"
@@ -60,8 +112,10 @@ qa!
 
 WARNINGS = [
     "transclude: cannot read missing.md",
-    "transclude: no span #nope in ../notes.md",
-    "transclude: no span #nope in this file",
+    "transclude: no target #nope in ../notes.md",
+    "transclude: no target #nope in this file",
+    "transclude: #box in this file is a block, the reference needs its own paragraph",
+    "transclude: #box in this file is a block, the reference needs its own paragraph",
 ]
 
 
@@ -116,6 +170,21 @@ class MdTranscludeTest(unittest.TestCase):
         self.assertIn("Absolute: Battery lasts <strong>6 hours</strong>.", html)
         self.assertIn("Duplicate id: First wins.", html)
         self.assertIn("Attributes on the span: Classed text.", html)
+
+    def test_expands_blocks(self) -> None:
+        html = self.filter_html
+        self.assertIn("<p>Charge to <strong>80%</strong>.</p>", html)
+        self.assertIn("<li>two</li>", html)
+        self.assertIn("<p>After the inner div.</p>", html)
+        self.assertIn("<p>Keep it cool.</p>", html)
+        self.assertIn("## Not a heading {#care}", html)
+        self.assertIn("Deep care</h3>", html)
+        self.assertIn("<p>Avoid heat.</p>", html)
+        self.assertNotIn("Care</h2>", html)
+        self.assertNotIn("Not in the section.", html)
+        self.assertEqual(html.count("<p>Boxed text.</p>"), 2)
+        self.assertIn("<p>Span in a paragraph of its own:</p>\n<p>Local text.</p>", html)
+        self.assertEqual(html.count('src="#box"'), 2)
 
     def test_leaves_alone(self) -> None:
         html = self.filter_html
