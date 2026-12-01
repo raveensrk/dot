@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Post one link to the team's Teams news channel through a Workflows webhook.
+
+The webhook URL is a secret: anyone who has it can post. It is read from the
+TEAMS_NEWS_WEBHOOK environment variable, else from the first line of
+~/dot_local/teams_news_webhook_url (chmod 600). It is never printed.
+"""
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+URL_FILE = Path.home() / "dot_local" / "teams_news_webhook_url"
+TIMEOUT_S = 15
+
+SHORT_HELP = """\
+Usage: teams_news_post [-n] URL [NOTE...]
+
+Post one link to the Teams news channel.
+
+  URL        link to share, with http:// or https://
+  NOTE       optional words on why it matters
+  -n         dry run: print the card, send nothing
+  -h         this help; `teams_news_post help` for the long help
+"""
+
+LONG_HELP = SHORT_HELP + """
+Webhook URL (secret), first one found:
+  1. environment variable TEAMS_NEWS_WEBHOOK
+  2. first line of ~/dot_local/teams_news_webhook_url
+
+Posts show under the workflow's name, so the card is signed with $USER.
+
+Examples:
+  teams_news_post https://example.com/article
+  teams_news_post https://example.com/article worth a read before Friday
+  teams_news_post -n https://example.com/article check the card first
+
+Exit status: 0 posted (or dry run), 1 send failed, 2 bad usage or no webhook.
+"""
+
+
+def card(url, note, who):
+    """Return the Adaptive Card message a Workflows webhook accepts."""
+    text = f"[{url}]({url})"
+    if note:
+        text = f"{note}\n\n{text}"
+    body = [
+        {"type": "TextBlock", "wrap": True, "text": text},
+        {"type": "TextBlock", "wrap": True, "isSubtle": True,
+         "size": "Small", "text": f"shared by {who}"},
+    ]
+    return {
+        "type": "message",
+        "attachments": [{
+            "contentType": "application/vnd.microsoft.card.adaptive",
+            "content": {
+                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "type": "AdaptiveCard",
+                "version": "1.4",
+                "body": body,
+            },
+        }],
+    }
+
+
+def webhook_url():
+    """Return the webhook URL, or None when none is configured."""
+    url = os.environ.get("TEAMS_NEWS_WEBHOOK", "").strip()
+    if not url and URL_FILE.is_file():
+        lines = URL_FILE.read_text().splitlines()
+        url = lines[0].strip() if lines else ""
+    return url or None
+
+
+def main(argv):
+    args = argv[1:]
+    if not args or args[0] in ("-h", "--help"):
+        print(SHORT_HELP, end="")
+        return 0 if args else 2
+    if args[0] == "help":
+        print(LONG_HELP, end="")
+        return 0
+    dry_run = args[0] == "-n"
+    if dry_run:
+        args = args[1:]
+    if not args or not args[0].startswith(("http://", "https://")):
+        print("teams_news_post: first argument must be an http(s) URL",
+              file=sys.stderr)
+        return 2
+    payload = card(args[0], " ".join(args[1:]), os.environ.get("USER", "?"))
+    if dry_run:
+        print(json.dumps(payload, indent=2))
+        return 0
+    hook = webhook_url()
+    if not hook:
+        print("teams_news_post: no webhook URL. Set TEAMS_NEWS_WEBHOOK or "
+              f"write it to {URL_FILE}", file=sys.stderr)
+        return 2
+    request = urllib.request.Request(
+        hook, data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_S) as reply:
+            print(f"posted (HTTP {reply.status})")
+            return 0
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode(errors="replace")[:300]
+        print(f"teams_news_post: HTTP {err.code}: {detail}", file=sys.stderr)
+    except (urllib.error.URLError, TimeoutError) as err:
+        print(f"teams_news_post: send failed: {err}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
