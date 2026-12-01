@@ -6,6 +6,7 @@
 " Yanking text that holds [](#battery) puts the span's text in the register
 " in place of the reference. The buffer is never changed. An id with no span
 " in the buffer stays as it is.
+" Same syntax in Pandoc output: ~/dot/config/pandoc/filters/transclude.lua
 "
 " Settings (put in vimrc):
 "   let g:mdtransclude_enabled = 0   " start disabled (default 1)
