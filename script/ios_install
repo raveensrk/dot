@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# ios_install - sign a built iOS app, install it on a paired iPhone and
+# start it.
+#
+# Usage: ios_install APP [--no-start] [--console] [--env JSON] [--device ID]
+#   APP           the .app folder, built for a real iPhone, with Info.plist
+#   --no-start    install only
+#   --console     start it, wait until it ends and print what it wrote
+#   --env JSON    environment variables for the app, as a JSON object
+#   --device ID   the phone, when more than one is paired; or set
+#                 IOS_INSTALL_DEVICE
+#
+# The app's name for Apple is read from CFBundleIdentifier in its
+# Info.plist. A signing profile for that name is looked for in Xcode's
+# folder; when none is there, or it has run out, Apple is asked for one by
+# building an empty app with Xcode's automatic signing in
+# ~/tmp/ios_install/NAME. That needs Xcode signed in to an Apple account
+# and adds the app's name to that account. A free account's profile lasts
+# 7 days.
+#
+# The phone must be unlocked and on this Mac's Wi-Fi or cable, with
+# Developer Mode on. If Wi-Fi does not reach it, plug the cable in once.
+# The first start of a new developer's app is refused until the developer
+# is trusted on the phone: Settings, General, VPN & Device Management.
+#
+# Exit status: 0 done, 2 could not build the profile, sign, install or
+# start. With --console: 1 when the app ended with a status other than 0
+# or wrote a line that starts with FAIL.
+set -uo pipefail
+
+app="" start=1 console=0 env="" phone="${IOS_INSTALL_DEVICE:-}"
+die() { echo "ios_install: $*" >&2; exit 2; }
+while (($#)); do
+  case "$1" in
+    -h|--help) echo "Usage: ios_install APP [--no-start] [--console] [--env JSON] [--device ID]  (help: long help)"; exit 0 ;;
+    help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --no-start) start=0; shift ;;
+    --console) console=1; shift ;;
+    --env) env="${2:?--env needs JSON}"; shift 2 ;;
+    --device) phone="${2:?--device needs an ID}"; shift 2 ;;
+    -*) die "'$1' is not an option; see --help" ;;
+    *) [ -z "$app" ] || die "one APP only; see --help"; app="$1"; shift ;;
+  esac
+done
+[ -n "$app" ] || die "no APP given; see --help"
+[ -f "$app/Info.plist" ] || die "$app has no Info.plist"
+bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist") || die "$app/Info.plist names no CFBundleIdentifier"
+
+id=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' | head -1)
+[ -n "$id" ] || die "no 'Apple Development' signing identity; sign in to Xcode first"
+team=$(security find-certificate -c "$id" -p | openssl x509 -noout -subject | sed -n 's/.*OU=\([A-Z0-9]*\).*/\1/p')
+profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+work="$HOME/tmp/ios_install/$bundle"
+mkdir -p "$work"
+
+find_profile() { # the newest profile for this app that has not run out
+  prof=""
+  while IFS= read -r p; do
+    security cms -D -i "$p" 2>/dev/null >"$work/prof.plist" || continue
+    [ "$(plutil -extract Entitlements.application-identifier raw "$work/prof.plist")" = "$team.$bundle" ] || continue
+    [ "$(plutil -extract ExpirationDate raw "$work/prof.plist")" \> "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ] || continue
+    prof=$p
+    return 0
+  done < <(ls -t "$profiles"/*.mobileprovision 2>/dev/null)
+  return 1
+}
+
+# ask_apple gets a profile by building an empty app with Xcode's automatic
+# signing: nothing else on the command line can ask for one.
+ask_apple() {
+  rm -rf "$work/P.xcodeproj" "$work/build"
+  mkdir -p "$work/P.xcodeproj"
+  echo 'int main(void){return 0;}' >"$work/main.c"
+  cat >"$work/P.xcodeproj/project.pbxproj" <<END
+// !\$*UTF8*\$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		A00000000000000000000001 = {isa = PBXProject; buildConfigurationList = A00000000000000000000002; compatibilityVersion = "Xcode 14.0"; mainGroup = A00000000000000000000004; productRefGroup = A00000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000010);};
+		A00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000003); defaultConfigurationName = Release;};
+		A00000000000000000000003 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0;}; name = Release;};
+		A00000000000000000000004 = {isa = PBXGroup; children = (A00000000000000000000005, A00000000000000000000006); sourceTree = "<group>";};
+		A00000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = main.c; sourceTree = "<group>";};
+		A00000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = P.app; sourceTree = BUILT_PRODUCTS_DIR;};
+		A00000000000000000000007 = {isa = PBXBuildFile; fileRef = A00000000000000000000005;};
+		A00000000000000000000008 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000007); runOnlyForDeploymentPostprocessing = 0;};
+		A00000000000000000000010 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000011; buildPhases = (A00000000000000000000008); buildRules = (); dependencies = (); name = P; productName = P; productReference = A00000000000000000000006; productType = "com.apple.product-type.application";};
+		A00000000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000012); defaultConfigurationName = Release;};
+		A00000000000000000000012 = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = "$bundle"; DEVELOPMENT_TEAM = $team; CODE_SIGN_STYLE = Automatic; PRODUCT_NAME = P; GENERATE_INFOPLIST_FILE = YES; TARGETED_DEVICE_FAMILY = 1;}; name = Release;};
+	};
+	rootObject = A00000000000000000000001;
+}
+END
+  xcodebuild -project "$work/P.xcodeproj" -target P -configuration Release -sdk iphoneos \
+    -allowProvisioningUpdates -allowProvisioningDeviceRegistration build SYMROOT="$work/build" >"$work/xcodebuild.txt" 2>&1 || {
+    grep -i 'error' "$work/xcodebuild.txt" | head -5 >&2
+    return 1
+  }
+}
+
+if ! find_profile; then
+  echo "ios_install: asking Apple for a signing profile for $bundle"
+  ask_apple || die "Apple gave no profile; see $work/xcodebuild.txt"
+  find_profile || die "Apple gave no profile for $bundle"
+fi
+cp "$prof" "$app/embedded.mobileprovision"
+plutil -extract Entitlements xml1 -o "$work/entitlements.plist" "$work/prof.plist" || die "the profile has no entitlements"
+codesign --force --sign "$id" --entitlements "$work/entitlements.plist" "$app" 2>"$work/codesign.txt" || die "signing failed; see $work/codesign.txt"
+
+[ -n "$phone" ] || phone=$(xcrun devicectl list devices 2>/dev/null | grep -Eo '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | head -1)
+[ -n "$phone" ] || die "no paired iPhone; pair one in Xcode, Window, Devices and Simulators"
+xcrun devicectl device install app --device "$phone" "$app" >"$work/install.txt" 2>&1 || {
+  tail -3 "$work/install.txt" >&2
+  die "could not install; unlock the phone and put it on this Mac's Wi-Fi, or plug the cable in once"
+}
+echo "ios_install: installed $bundle"
+((start)) || exit 0
+
+launch=(xcrun devicectl device process launch --terminate-existing --device "$phone")
+[ -z "$env" ] || launch+=(--environment-variables "$env")
+((console)) && launch+=(--console)
+"${launch[@]}" "$bundle" >"$work/run.txt" 2>&1
+launched=$?
+# With --console devicectl hands on the app's own exit status, so a start
+# is known by its "Launched" line, not by the status.
+if ! grep -q '^Launched application with ' "$work/run.txt" && [ $launched != 0 ]; then
+  if grep -q 'has not been explicitly trusted\|invalid code signature' "$work/run.txt"; then
+    die "installed, but the phone refused to start it; trust the developer in Settings, General, VPN & Device Management"
+  fi
+  tail -4 "$work/run.txt" >&2
+  die "installed, but it did not start; see $work/run.txt"
+fi
+if ((console)); then
+  # What the app wrote: everything but devicectl's own lines.
+  grep -Ev '^[0-9]{2}:[0-9]{2}:[0-9]{2}  |^Launched application with |^Waiting for the application to terminate|^The app terminated|^$' "$work/run.txt"
+  ! grep -q '^FAIL' "$work/run.txt" && grep -q '^The app terminated with the exit code 0' "$work/run.txt"
+else
+  echo "ios_install: started $bundle"
+fi
