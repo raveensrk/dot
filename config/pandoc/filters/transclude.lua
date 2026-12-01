@@ -27,6 +27,12 @@
 --   -M transclude-here=FILE  read the targets of ![](#id) from FILE, not
 --                            from the input
 --   -M transclude-base=DIR   folder that relative paths start from
+--   -M transclude-list=true  expand nothing; print one line per target of
+--                            the input, in the order they appear: id, kind
+--                            (span, div or head) and the start of its text,
+--                            tab separated. Use with -t plain. Read with
+--                            -f markdown-auto_identifiers to list only the
+--                            ids that are written out.
 -- The Vim plugin ~/dot/config/vim/plugin/md_transclude.vim runs this filter
 -- that way on yank. Both are held to one sample by
 -- ~/dot/tests/test_md_transclude.py.
@@ -47,9 +53,10 @@ local function warn(message)
   end
 end
 
--- Every target in doc: spans { id -> inlines }, divs and heads { id -> blocks }.
+-- Every target in doc: spans { id -> inlines }, divs and heads { id -> blocks },
+-- titles { id -> inlines of the heading }.
 local function targets(doc)
-  local found = { spans = {}, divs = {}, heads = {} }
+  local found = { spans = {}, divs = {}, heads = {}, titles = {} }
   doc:walk({
     Span = function(el)
       if el.identifier ~= "" and not found.spans[el.identifier] then
@@ -72,6 +79,7 @@ local function targets(doc)
             body:insert(next)
           end
           found.heads[id] = body
+          found.titles[id] = block.content
         end
       end
     end,
@@ -115,7 +123,39 @@ local function option(doc, key)
   return value and pandoc.utils.stringify(value) or nil
 end
 
+-- content as one line of plain text, at most 80 characters.
+local function preview(content, inline)
+  local blocks = inline and { pandoc.Plain(content) } or content
+  local text = pandoc.write(pandoc.Pandoc(blocks), "plain", { wrap_text = "wrap-none" })
+  text = text:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+  return pandoc.text.sub(text, 1, 80)
+end
+
+-- A document that is the list of doc's targets, for -M transclude-list.
+local function list(doc)
+  local found = targets(doc)
+  local rows, seen = {}, {}
+  local function row(el)
+    local id = el.identifier
+    if id == "" or seen[id] then return nil end
+    seen[id] = true
+    local kind, text
+    if found.spans[id] then
+      kind, text = "span", preview(found.spans[id], true)
+    elseif found.divs[id] then
+      kind, text = "div", preview(found.divs[id])
+    else
+      kind = "head"
+      text = preview(found.titles[id], true) .. ": " .. preview(found.heads[id])
+    end
+    rows[#rows + 1] = id .. "\t" .. kind .. "\t" .. text
+  end
+  doc:walk({ traverse = "topdown", Span = row, Div = row, Header = row })
+  return pandoc.Pandoc({ pandoc.RawBlock("plain", table.concat(rows, "\n")) })
+end
+
 function Pandoc(doc)
+  if option(doc, "transclude-list") then return list(doc) end
   base_dir = option(doc, "transclude-base")
   local here_file = option(doc, "transclude-here")
   local here = here_file and load(here_file) or targets(doc)
