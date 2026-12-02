@@ -61,10 +61,13 @@ printf '[\033[34m%s\033[0m@\033[32m%s\033[0m|\033[33m%s\033[0m' \
 [ -n "$added" ] && printf '|S:\033[32m+%s\033[0m/\033[31m-%s\033[0m' "$added" "${removed:-0}"
 # U: uncommitted lines in this repo; left out when there are none.
 [ -n "$u_add$u_del" ] && printf '|U:\033[32m+%s\033[0m/\033[31m-%s\033[0m' "${u_add:-0}" "${u_del:-0}"
-# ideas: improvement ideas waiting for a review (waiting or later), read from
-# the idea files' front matter; left out when there are none. The list and the
-# review: ~/repos/agent1/skills/ideas/ideas.py.
-ideas_dir=${AGENT_IDEAS_DIR:-$HOME/repos/agent2/ideas}
-ideas=$(grep -l -E '^state: (waiting|later)$' "$ideas_dir"/*.md 2>/dev/null | wc -l | tr -d ' ')
+# ideas: the agents' improvement ideas still open, counted from the task
+# file task-router-2 keeps for them: records in state todo with the tag
+# ai_agent_self_improvement_idea. Left out when there are none. List them:
+# task-router-2 list --tag ai_agent_self_improvement_idea
+ideas_file=${AGENT_IDEAS_FILE:-$HOME/repos/agent2/tasks.rec}
+ideas=$(awk 'BEGIN { RS = ""; FS = "\n" }
+  /(^|\n)State: todo(\n|$)/ && /(^|\n)Tag: ai_agent_self_improvement_idea(\n|$)/ { n++ }
+  END { print n + 0 }' "$ideas_file" 2>/dev/null)
 [ "${ideas:-0}" -gt 0 ] && printf '|\033[36mideas %s\033[0m' "$ideas"
 printf ']'
