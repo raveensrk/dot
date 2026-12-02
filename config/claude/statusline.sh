@@ -2,8 +2,8 @@
 # Claude Code status line, run in place from this repo by the statusLine
 # key in config/claude/settings.json (merged into ~/.claude/settings.json).
 # Mirrors the PS1 in config/prompt:
-# [user@host|path|branch*↑N|model|effort|C:NN%|$cost|S:+a/-r|U:+a/-r], blue user,
-# green host, yellow path, home shown as ~.
+# [user@host|path|branch*↑N|model|effort|C:NN%|$cost|S:+a/-r|U:+a/-r|ideas N],
+# blue user, green host, yellow path, home shown as ~.
 # Input: Claude Code's status JSON on stdin. Needs jq.
 input=$(cat)
 cwd=$(jq -r '.workspace.current_dir // .cwd' <<<"$input")
@@ -61,4 +61,10 @@ printf '[\033[34m%s\033[0m@\033[32m%s\033[0m|\033[33m%s\033[0m' \
 [ -n "$added" ] && printf '|S:\033[32m+%s\033[0m/\033[31m-%s\033[0m' "$added" "${removed:-0}"
 # U: uncommitted lines in this repo; left out when there are none.
 [ -n "$u_add$u_del" ] && printf '|U:\033[32m+%s\033[0m/\033[31m-%s\033[0m' "${u_add:-0}" "${u_del:-0}"
+# ideas: improvement ideas waiting for a review (waiting or later), read from
+# the idea files' front matter; left out when there are none. The list and the
+# review: ~/repos/agent1/skills/ideas/ideas.py.
+ideas_dir=${AGENT_IDEAS_DIR:-$HOME/repos/agent2/ideas}
+ideas=$(grep -l -E '^state: (waiting|later)$' "$ideas_dir"/*.md 2>/dev/null | wc -l | tr -d ' ')
+[ "${ideas:-0}" -gt 0 ] && printf '|\033[36mideas %s\033[0m' "$ideas"
 printf ']'
