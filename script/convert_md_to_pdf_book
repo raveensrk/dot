@@ -17,7 +17,8 @@ change_to_script_dir "$0"
 
 [[ -f "$book_name.md" ]] && rm -f "$book_name.md"
 
-gfind "$md_dir" -iname "*.md" | sort | xargs cat | prettier --parser markdown --prose-wrap always >"$book_name.md"
+# No Prettier wrap: formatters are paused until 2027-02-03.
+gfind "$md_dir" -iname "*.md" | sort | xargs cat >"$book_name.md"
 
 # pandoc --fail-if-warnings=true \
 pandoc -s --toc-depth=1 \
