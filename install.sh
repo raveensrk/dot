@@ -8,16 +8,15 @@
 #
 # The primary installer; uninstall.sh undoes it. Steps, in order:
 #   1. Ghostty   point Ghostty at config/config.ghostty (lib/ghostty.sh)
-#   2. agents    lib/agents.py install: pi, Claude Code and Codex config, Go and Rust
-#                builds, then ~/repos/agent1/install.py
-#   3. repos     every other install.py under ~/repos, sorted; hidden, build and
-#                dependency folders, agent1 (step 2 runs it) and odysseus skipped
-#   4. pi patch  lib/pi_timeout_label.py; skipped when pi is not Homebrew's
-#   5. Racket    Markdown docs in ~/.local/share/doc/racket (lib/racket_docs.sh);
+#   2. repos     every install.py under ~/repos, sorted; hidden, build and
+#                dependency folders, agent1, agent2 and odysseus skipped. AI agent
+#                harness setup is not done here: run ~/repos/agent1/install.py
+#                and ~/repos/agent2/install.py yourself.
+#   3. Racket    Markdown docs in ~/.local/share/doc/racket (lib/racket_docs.sh);
 #                skipped when present, unless --force, or when raco is missing
-#   6. Pandoc    link config/pandoc/filters/*.lua into Pandoc's user data
+#   4. Pandoc    link config/pandoc/filters/*.lua into Pandoc's user data
 #                directory, so --lua-filter=NAME.lua works (lib/pandoc.sh)
-#   7. packages  only with --packages: packages/macos.sh or packages/ubuntu.sh, then
+#   5. packages  only with --packages: packages/macos.sh or packages/ubuntu.sh, then
 #                config/vim/plugin/install_vim_plugins.sh. These have no dry run,
 #                so a dry run only names them. They need a network, and sudo.
 # A dry run runs every step without --apply and prints its plan; an installer
@@ -25,7 +24,7 @@
 # runs from its own folder with no keyboard input, so one that asks a question
 # fails instead of waiting. The first failure stops the run.
 # Env: HOME, XDG_CONFIG_HOME (Ghostty, default ~/.config), XDG_DATA_HOME (Racket
-# docs and Pandoc filters, default ~/.local/share), AGENT1 (agent1 repo).
+# docs and Pandoc filters, default ~/.local/share),.
 # Exit: 0 done. 2 unknown argument. Otherwise the failing step's status.
 
 set -PCeuo pipefail
@@ -65,7 +64,7 @@ run() {
 	fi
 }
 
-# Every install.py under ~/repos except agent1's, one per line, sorted.
+# Every install.py under ~/repos except agent1's and agent2's, one per line, sorted.
 repo_installers() {
 	[ -d "$HOME/repos" ] || return 0
 	find "$HOME/repos" \
@@ -73,7 +72,8 @@ repo_installers() {
 		-o -name vendor -o -name __pycache__ -o -name venv -o -name site-packages \
 		-o -name odysseus \) -prune \
 		-o -type f -name install.py -print \
-		| grep -vxF "${AGENT1:-$HOME/repos/agent1}/install.py" | LC_ALL=C sort || true
+		| grep -vxF -e "$HOME/repos/agent1/install.py" -e "$HOME/repos/agent2/install.py" \
+		| LC_ALL=C sort || true
 }
 
 step "Ghostty"
@@ -81,16 +81,10 @@ step "Ghostty"
 . "$dot/lib/ghostty.sh"
 ghostty_install
 
-step "agents: lib/agents.py install"
-python3 "$dot/lib/agents.py" install ${flags[@]+"${flags[@]}"} < /dev/null
-
 for installer in $(repo_installers); do
 	step "~${installer#"$HOME"}"
 	run "$installer"
 done
-
-step "pi timeout label patch"
-python3 "$dot/lib/pi_timeout_label.py" ${flags[@]+"${flags[@]}"} < /dev/null
 
 step "Racket Markdown docs"
 # shellcheck source=lib/racket_docs.sh

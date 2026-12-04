@@ -53,11 +53,10 @@ headers: `~/dot/install.sh help`.
 ~/dot/uninstall.sh --apply
 ```
 
-`install.sh` points Ghostty at this repo, runs
-[lib/agents.py](lib/agents.py) (pi, Claude Code and Codex config, no
-symlinks, then agent1), every other `install.py` under `~/repos`, and the pi
-timeout label patch. Registering the Claude plugins needs the `claude` CLI on
-`PATH`; the installer prints the install command when it is missing.
+`install.sh` points Ghostty at this repo and runs every `install.py` under
+`~/repos` except agent1's and agent2's. AI agent harness setup (pi, Claude
+Code and Codex) lives in agent1: run `~/repos/agent1/install.py --apply`,
+then `~/repos/agent2/install.py --apply`.
 
 ### System packages
 
