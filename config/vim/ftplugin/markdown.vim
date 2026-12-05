@@ -15,7 +15,7 @@ setlocal spell
 let b:surround_49 = "```\r```" " Number 1 Key
 
 
-autocmd BufEnter *.md syntax match SpecialKey   /^-\ \[x\].*/
+" - [x] done items are styled in after/syntax/markdown.vim (☑, struck text).
 autocmd BufEnter *.md syntax match Removed   /^-\ \[o\].*/
 highlight! link htmlBold htmlH1
 highlight! link htmlItalic Question

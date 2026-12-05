@@ -96,6 +96,21 @@ for s:depth in range(8)
 		\ . ' /\%(^ \{' . (4 * s:depth) . '}\)\@<=[-*+]\ze\s/'
 		\ . ' contained containedin=mkdListItem,markdownListMarker conceal'
 endfor
+" Numbered items (style C): the number in its depth's bullet colour, its dot
+" dimmed. Task items: - [ ] drawn as ☐ and - [x] as a green ☑ (the box hidden,
+" the symbol in the bullet's cell), and a done item's text dimmed and struck.
+for s:depth in range(8)
+	execute 'syntax match MarkdownNum' . (s:depth % len(s:bullets))
+		\ . ' /\%(^ \{' . (4 * s:depth) . '}\)\@<=\d\+\ze[.)]\s/'
+		\ . ' contained containedin=mkdListItem,markdownListMarker,markdownOrderedListMarker'
+endfor
+syntax match MarkdownNumDot /\%(^ *\d\+\)\@<=[.)]\ze\s/ contained
+	\ containedin=mkdListItem,markdownListMarker,markdownOrderedListMarker
+syntax match MarkdownTaskBox /\%(^ *[-*+]\s\)\@<=\[[ xX]\]\s/ contained
+	\ containedin=mkdListItemLine,mkdListItemCheckbox conceal
+syntax match MarkdownTaskDone /\%(^ *[-*+]\s\[[xX]\]\s\)\@<=.*/ contained
+	\ containedin=mkdListItemLine
+
 " The marker stays hidden on the cursor line in Normal and Visual mode, or it
 " would show beside its symbol. In Insert mode the cursor line shows the raw
 " `- ` and gets no symbol: with both, the cursor lands one cell short.
@@ -105,15 +120,27 @@ function! s:BulletColors() abort
 	for l:i in range(len(s:bullets))
 		execute 'highlight MarkdownBulletSym' . l:i
 			\ . ' cterm=bold ctermfg=' . s:bullets[l:i][1] . ' gui=bold'
+		execute 'highlight MarkdownNum' . l:i
+			\ . ' cterm=bold ctermfg=' . s:bullets[l:i][1] . ' gui=bold'
 		if empty(prop_type_get('MarkdownBulletSym' . l:i))
 			call prop_type_add('MarkdownBulletSym' . l:i,
 				\ {'highlight': 'MarkdownBulletSym' . l:i})
+		endif
+	endfor
+	highlight MarkdownNumDot ctermfg=240 guifg=#585858
+	highlight MarkdownTaskDone cterm=strikethrough gui=strikethrough ctermfg=242 guifg=#6c6c6c
+	highlight MarkdownTaskTodo cterm=bold gui=bold ctermfg=111 guifg=#87afff
+	highlight MarkdownTaskOk cterm=bold gui=bold ctermfg=77 guifg=#5fd75f
+	for l:t in ['MarkdownTaskTodo', 'MarkdownTaskOk']
+		if empty(prop_type_get(l:t))
+			call prop_type_add(l:t, {'highlight': l:t})
 		endif
 	endfor
 endfunction
 
 function! s:DrawBullets() abort
 	let l:types = map(range(len(s:bullets)), '"MarkdownBulletSym" . v:val')
+		\ + ['MarkdownTaskTodo', 'MarkdownTaskOk']
 	call prop_remove({'types': l:types, 'all': 1})
 	let l:typing = mode() =~# '^[iR]' ? line('.') : 0
 	for l:lnum in range(1, line('$'))
@@ -127,6 +154,14 @@ function! s:DrawBullets() abort
 		let l:col = len(l:m[1]) + 1
 		" Only markers the syntax marked, which skips code blocks.
 		if synIDattr(synID(l:lnum, l:col, 0), 'name') !=# 'MarkdownBullet'
+			continue
+		endif
+		let l:box = matchstr(getline(l:lnum), '^ *[-*+]\s\[\zs[ xX]\ze\]\s')
+		if !empty(l:box)
+			let l:done = l:box !=# ' '
+			call prop_add(l:lnum, l:col, {
+				\ 'type': l:done ? 'MarkdownTaskOk' : 'MarkdownTaskTodo',
+				\ 'text': l:done ? '☑' : '☐'})
 			continue
 		endif
 		let l:i = (len(l:m[1]) / 4) % len(s:bullets)
