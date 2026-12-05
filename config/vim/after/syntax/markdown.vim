@@ -6,14 +6,14 @@
 " syntax has defined those groups.
 
 function! s:RainbowHeadings() abort
-	" VIBGYOR order, H1..H6 : [gui hex, cterm 256]
+	" VIBGYOR, brightened so bold reads on the tint. H1..H6 : [gui hex, cterm 256]
 	let l:colors = {
-		\ 1: ['#a05cff', 135],
-		\ 2: ['#6a5acd', 62],
-		\ 3: ['#4d88ff', 69],
-		\ 4: ['#33cc33', 70],
-		\ 5: ['#ffd700', 220],
-		\ 6: ['#ff8c00', 208],
+		\ 1: ['#c39bff', 183],
+		\ 2: ['#9d8cff', 141],
+		\ 3: ['#7fb0ff', 111],
+		\ 4: ['#66e066', 77],
+		\ 5: ['#ffe14d', 221],
+		\ 6: ['#ffad4d', 215],
 		\ }
 	for [l:level, l:pair] in items(l:colors)
 		let [l:gui, l:cterm] = l:pair
@@ -159,12 +159,12 @@ augroup END
 " cannot conceal them, as vim-markdown eats the first # as its region start.
 " H1..H6 : [bar gui, bar cterm, line gui, line cterm], bars as s:RainbowHeadings
 let s:heading_tints = {
-	\ 1: ['#a05cff', 135, '#251a33', 235],
-	\ 2: ['#6a5acd', 62, '#1f1c30', 235],
-	\ 3: ['#4d88ff', 69, '#1a2233', 235],
-	\ 4: ['#33cc33', 70, '#1a2a1a', 235],
-	\ 5: ['#ffd700', 220, '#2a2614', 235],
-	\ 6: ['#ff8c00', 208, '#2a1f14', 235],
+	\ 1: ['#c39bff', 183, '#251a33', 235],
+	\ 2: ['#9d8cff', 141, '#1f1c30', 235],
+	\ 3: ['#7fb0ff', 111, '#1a2233', 235],
+	\ 4: ['#66e066', 77, '#1a2a1a', 235],
+	\ 5: ['#ffe14d', 221, '#2a2614', 235],
+	\ 6: ['#ffad4d', 215, '#2a1f14', 235],
 	\ }
 
 function! s:HeadingSigns() abort
