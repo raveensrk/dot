@@ -288,38 +288,82 @@ augroup MarkdownCodeColorScheme
 	autocmd ColorScheme * call s:CodeColors()
 augroup END
 
-" Blockquotes (style C): every quote line on a soft full-width tint (a sign's
-" linehl), the text in italics, the > marks dimmed. Nothing is hidden. The >
-" belongs to the quote's own start pattern, where no syntax item can match,
-" so it is dimmed by a window match on the quote lines. A line counts only
-" where the syntax saw a quote, which skips code blocks.
+" Blockquotes (style F): every quote line on a soft full-width tint (a sign's
+" linehl), the text in italics, the > marks dimmed. A GitHub alert quote,
+" one whose first line is > [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or
+" [!CAUTION], is tinted in its alert's colour, with its line numbers and its
+" tag in that colour, bold. Nothing is hidden. The > belongs to the quote's
+" own start pattern, where no syntax item can match, so it and the tag are
+" coloured by window matches. A line counts only where the syntax saw a
+" quote, which skips code blocks.
+" alert : [gui, cterm, line gui, line cterm]
+let s:alerts = {
+	\ 'NOTE':      ['#5f87ff', 69,  '#1c2233', 235],
+	\ 'TIP':       ['#5fd75f', 77,  '#1c2a1e', 235],
+	\ 'IMPORTANT': ['#af87ff', 141, '#251c33', 235],
+	\ 'WARNING':   ['#d7af5f', 179, '#2b2620', 235],
+	\ 'CAUTION':   ['#ff5f5f', 203, '#331c1c', 235],
+	\ }
+
 function! s:QuoteColors() abort
 	highlight MarkdownQuoteLine ctermbg=235 guibg=#262626
 	highlight mkdBlockquote cterm=italic gui=italic ctermfg=248 guifg=#a8a8a8
 	highlight MarkdownQuoteMark ctermfg=240 guifg=#585858
 	silent! call sign_undefine('MarkdownQuote')
 	call sign_define('MarkdownQuote', {'linehl': 'MarkdownQuoteLine'})
+	for [l:name, l:c] in items(s:alerts)
+		execute 'highlight MarkdownAlert' . l:name . ' cterm=bold gui=bold'
+			\ . ' ctermfg=' . l:c[1] . ' guifg=' . l:c[0]
+		execute 'highlight MarkdownAlertLine' . l:name
+			\ . ' ctermbg=' . l:c[3] . ' guibg=' . l:c[2]
+		execute 'highlight MarkdownAlertNum' . l:name . ' cterm=bold gui=bold'
+			\ . ' ctermfg=' . l:c[1] . ' guifg=' . l:c[0]
+			\ . ' ctermbg=' . l:c[3] . ' guibg=' . l:c[2]
+		silent! call sign_undefine('MarkdownAlert' . l:name)
+		call sign_define('MarkdownAlert' . l:name, {
+			\ 'linehl': 'MarkdownAlertLine' . l:name,
+			\ 'numhl': 'MarkdownAlertNum' . l:name})
+	endfor
 endfunction
 
 function! s:DrawQuotes() abort
 	call sign_unplace('MarkdownQuote', {'buffer': bufnr()})
-	if get(w:, 'md_quote_match', 0)
-		silent! call matchdelete(w:md_quote_match)
-		let w:md_quote_match = 0
-	endif
+	for l:id in get(w:, 'md_quote_matches', [])
+		silent! call matchdelete(l:id)
+	endfor
+	let w:md_quote_matches = []
 	let l:lines = []
+	let l:tags = {}
+	let l:alert = ''
+	let l:prev = 0
 	for l:lnum in range(1, line('$'))
-		let l:col = match(getline(l:lnum), '^\s*\zs>')
+		let l:text = getline(l:lnum)
+		let l:col = match(l:text, '^\s*\zs>')
 		if l:col < 0 || synIDattr(synID(l:lnum, l:col + 1, 0), 'name') !=# 'mkdBlockquote'
 			continue
 		endif
-		call sign_place(0, 'MarkdownQuote', 'MarkdownQuote', bufnr(), {'lnum': l:lnum})
+		" A quote's first line decides whether it is an alert.
+		if l:prev != l:lnum - 1
+			let l:alert = toupper(matchstr(l:text, '^\s*>\s*\[!\zs\a\+\ze\]'))
+			let l:alert = has_key(s:alerts, l:alert) ? l:alert : ''
+			if !empty(l:alert)
+				let l:tags[l:alert] = add(get(l:tags, l:alert, []), '\%' . l:lnum . 'l')
+			endif
+		endif
+		let l:prev = l:lnum
+		call sign_place(0, 'MarkdownQuote',
+			\ empty(l:alert) ? 'MarkdownQuote' : 'MarkdownAlert' . l:alert,
+			\ bufnr(), {'lnum': l:lnum})
 		call add(l:lines, '\%' . l:lnum . 'l')
 	endfor
 	if !empty(l:lines)
-		let w:md_quote_match = matchadd('MarkdownQuoteMark',
-			\ '^\%(' . join(l:lines, '\|') . '\)\s*\zs>\%(\s*>\)*', 20)
+		call add(w:md_quote_matches, matchadd('MarkdownQuoteMark',
+			\ '^\%(' . join(l:lines, '\|') . '\)\s*\zs>\%(\s*>\)*', 20))
 	endif
+	for [l:name, l:at] in items(l:tags)
+		call add(w:md_quote_matches, matchadd('MarkdownAlert' . l:name,
+			\ '\c^\%(' . join(l:at, '\|') . '\)\s*>\s*\zs\[!\a\+\]', 20))
+	endfor
 endfunction
 
 call s:QuoteColors()
