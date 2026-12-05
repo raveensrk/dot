@@ -231,7 +231,7 @@ augroup END
 " default background, a dark box on a tinted line.
 syntax match MarkdownInlineTick /\\\@<!`\ze[^`]\+`/ conceal
 	\ nextgroup=MarkdownInlineCode
-	\ containedin=mkdNonListItemBlock,mkdListItemLine,mkdListItem,htmlH1,htmlH2,htmlH3,htmlH4,htmlH5,htmlH6
+	\ containedin=mkdNonListItemBlock,mkdListItemLine,mkdListItem,mkdBlockquote,htmlH1,htmlH2,htmlH3,htmlH4,htmlH5,htmlH6
 syntax region MarkdownInlineCode start=/[^`]/ matchgroup=MarkdownInlineTick end=/`/
 	\ contained oneline concealends
 
@@ -286,4 +286,49 @@ augroup END
 augroup MarkdownCodeColorScheme
 	autocmd!
 	autocmd ColorScheme * call s:CodeColors()
+augroup END
+
+" Blockquotes (style C): every quote line on a soft full-width tint (a sign's
+" linehl), the text in italics, the > marks dimmed. Nothing is hidden. The >
+" belongs to the quote's own start pattern, where no syntax item can match,
+" so it is dimmed by a window match on the quote lines. A line counts only
+" where the syntax saw a quote, which skips code blocks.
+function! s:QuoteColors() abort
+	highlight MarkdownQuoteLine ctermbg=235 guibg=#262626
+	highlight mkdBlockquote cterm=italic gui=italic ctermfg=248 guifg=#a8a8a8
+	highlight MarkdownQuoteMark ctermfg=240 guifg=#585858
+	silent! call sign_undefine('MarkdownQuote')
+	call sign_define('MarkdownQuote', {'linehl': 'MarkdownQuoteLine'})
+endfunction
+
+function! s:DrawQuotes() abort
+	call sign_unplace('MarkdownQuote', {'buffer': bufnr()})
+	if get(w:, 'md_quote_match', 0)
+		silent! call matchdelete(w:md_quote_match)
+		let w:md_quote_match = 0
+	endif
+	let l:lines = []
+	for l:lnum in range(1, line('$'))
+		let l:col = match(getline(l:lnum), '^\s*\zs>')
+		if l:col < 0 || synIDattr(synID(l:lnum, l:col + 1, 0), 'name') !=# 'mkdBlockquote'
+			continue
+		endif
+		call sign_place(0, 'MarkdownQuote', 'MarkdownQuote', bufnr(), {'lnum': l:lnum})
+		call add(l:lines, '\%' . l:lnum . 'l')
+	endfor
+	if !empty(l:lines)
+		let w:md_quote_match = matchadd('MarkdownQuoteMark',
+			\ '^\%(' . join(l:lines, '\|') . '\)\s*\zs>\%(\s*>\)*', 20)
+	endif
+endfunction
+
+call s:QuoteColors()
+call s:DrawQuotes()
+augroup MarkdownQuotes
+	autocmd! * <buffer>
+	autocmd TextChanged,InsertLeave,BufWinEnter <buffer> call s:DrawQuotes()
+augroup END
+augroup MarkdownQuoteColorScheme
+	autocmd!
+	autocmd ColorScheme * call s:QuoteColors()
 augroup END
