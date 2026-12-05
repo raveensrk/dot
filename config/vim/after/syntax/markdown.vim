@@ -376,3 +376,18 @@ augroup MarkdownQuoteColorScheme
 	autocmd!
 	autocmd ColorScheme * call s:QuoteColors()
 augroup END
+
+" Links (style B): link text and bare or <angle> URLs blue and underlined;
+" the [ ]( ) marks and a link's URL dimmed. Nothing is hidden: vimrc keeps
+" g:vim_markdown_conceal off so URLs stay visible.
+function! s:LinkColors() abort
+	highlight mkdLink cterm=underline gui=underline ctermfg=111 guifg=#87afff
+	highlight mkdInlineURL cterm=underline gui=underline ctermfg=111 guifg=#87afff
+	highlight mkdDelimiter ctermfg=240 guifg=#585858
+	highlight mkdURL ctermfg=240 guifg=#585858
+endfunction
+call s:LinkColors()
+augroup MarkdownLinkColors
+	autocmd!
+	autocmd ColorScheme * call s:LinkColors()
+augroup END
