@@ -23,6 +23,11 @@ let g:ale_enabled = 0
 let g:vim_markdown_frontmatter = 1
 " Keep link URLs and emphasis marks visible; conceal is only for bullets/rules.
 let g:vim_markdown_conceal = 0
+" Colour the code in fenced blocks by its language: ```bash uses sh syntax.
+let g:vim_markdown_fenced_languages = ['bash=sh', 'sh', 'python', 'vim',
+	\ 'json', 'yaml', 'toml', 'lua', 'rust', 'clojure', 'javascript',
+	\ 'js=javascript', 'typescript', 'ts=typescript', 'html', 'css', 'sql',
+	\ 'make', 'diff']
 
 " Do not fold markdown headings when a file opens.
 let g:vim_markdown_folding_disabled = 1

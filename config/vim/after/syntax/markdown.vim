@@ -244,3 +244,75 @@ augroup MarkdownInlineCodeColors
 	autocmd!
 	autocmd ColorScheme * call s:InlineCodeColors()
 augroup END
+
+" Fenced code blocks (style D): every line of the block, fences included, on a
+" full-width tint (a sign's linehl, as for headings). Each fence line is hidden
+" and drawn as a ─ rule; the opening one starts with its language as a tag.
+" The code inside is coloured by its language (g:vim_markdown_fenced_languages
+" in vimrc). A fence counts only where the syntax marks it, so a ``` inside an
+" indented block is left alone.
+function! s:CodeColors() abort
+	highlight MarkdownCodeLine ctermbg=236 guibg=#1f2430
+	highlight MarkdownFenceRule ctermfg=67 ctermbg=236 guifg=#5f87af guibg=#1f2430
+	highlight MarkdownFenceLang cterm=bold ctermfg=234 ctermbg=67 gui=bold guifg=#1c1c1c guibg=#5f87af
+	silent! call sign_undefine('MarkdownCode')
+	call sign_define('MarkdownCode', {'linehl': 'MarkdownCodeLine'})
+	for l:t in ['MarkdownFenceRule', 'MarkdownFenceLang']
+		if empty(prop_type_get(l:t))
+			call prop_type_add(l:t, {'highlight': l:t})
+		endif
+	endfor
+endfunction
+
+function! s:DrawCode() abort
+	call sign_unplace('MarkdownCode', {'buffer': bufnr()})
+	call prop_remove({'types': ['MarkdownFenceRule', 'MarkdownFenceLang'], 'all': 1})
+	if get(w:, 'md_fence_match', 0)
+		silent! call matchdelete(w:md_fence_match)
+		let w:md_fence_match = 0
+	endif
+	let l:width = winwidth(0) - (&number || &relativenumber ? max([&numberwidth, len(line('$')) + 1]) : 0) - 1
+	let l:fences = []
+	let l:open = ''
+	for l:lnum in range(1, line('$'))
+		let l:text = getline(l:lnum)
+		let l:m = matchlist(l:text, '^\s*\(```\+\|\~\~\~\+\)\s*\([^`[:space:]]*\)')
+		let l:is_fence = !empty(l:m) && (empty(l:open) ? 1 : l:m[1] =~# '^' . l:open[0])
+			\ && synIDattr(synID(l:lnum, stridx(l:text, l:m[1][0]) + 1, 0), 'name') =~# 'Delimiter\|mkdCodeStart\|mkdCodeEnd'
+		if empty(l:open) && !l:is_fence
+			continue
+		endif
+		call sign_place(0, 'MarkdownCode', 'MarkdownCode', bufnr(), {'lnum': l:lnum})
+		if !l:is_fence
+			continue
+		endif
+		call add(l:fences, '\%' . l:lnum . 'l')
+		let l:lang = empty(l:open) ? l:m[2] : ''
+		let l:open = empty(l:open) ? l:m[1] : ''
+		" Vim wraps by the real text, hidden or not, so the rule leaves its room.
+		let l:rule = l:width - strdisplaywidth(l:text) - 1
+		if !empty(l:lang)
+			call prop_add(l:lnum, 1, {'type': 'MarkdownFenceLang', 'text': ' ' . l:lang . ' '})
+			let l:rule -= strdisplaywidth(l:lang) + 2
+		endif
+		call prop_add(l:lnum, 1, {'type': 'MarkdownFenceRule', 'text': repeat('─', max([l:rule, 3]))})
+	endfor
+	if !empty(l:fences)
+		let w:md_fence_match = matchadd('Conceal',
+			\ '^\%(' . join(l:fences, '\|') . '\).*', 10, -1, {'conceal': ''})
+	endif
+endfunction
+
+call s:CodeColors()
+call s:DrawCode()
+augroup MarkdownCodeBlocks
+	autocmd! * <buffer>
+	autocmd TextChanged,InsertLeave,BufWinEnter,WinResized <buffer> call s:DrawCode()
+augroup END
+augroup MarkdownCodeColorScheme
+	autocmd!
+	autocmd ColorScheme * call s:CodeColors()
+	" The rules' length depends on the number column's width.
+	autocmd OptionSet number,relativenumber,numberwidth
+		\ if &filetype ==# 'markdown' | call s:DrawCode() | endif
+augroup END
