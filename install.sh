@@ -19,6 +19,8 @@
 #   5. packages  only with --packages: packages/macos.sh or packages/ubuntu.sh, then
 #                config/vim/plugin/install_vim_plugins.sh. These have no dry run,
 #                so a dry run only names them. They need a network, and sudo.
+#   6. defaults  on macOS, Firefox opens SVG files (lib/default_apps.sh);
+#                skipped until Firefox is installed. Not undone by uninstall.sh.
 # A dry run runs every step without --apply and prints its plan; an installer
 # that never mentions --apply has no dry run, so it is only named. Each installer
 # runs from its own folder with no keyboard input, so one that asks a question
@@ -107,6 +109,11 @@ if [ "$packages" = 1 ]; then
 	step "vim plugins: ${vim#"$dot/"}"
 	if [ "$apply" = 1 ]; then bash "$vim"; else printf 'would run %s\n' "$vim"; fi
 fi
+
+step "Default apps"
+# shellcheck source=lib/default_apps.sh
+. "$dot/lib/default_apps.sh"
+default_apps_install
 
 if [ "$apply" = 1 ]; then
 	printf '\ninstall done\n'

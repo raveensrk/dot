@@ -10,7 +10,8 @@
 #   3. repos     every uninstall.py under ~/repos, reverse sorted; the same folders
 #                install.sh skips, agent1 and agent2 included, are skipped
 #   4. Ghostty   remove the dot include from the Ghostty config files
-# Not undone: system packages from install.sh --packages. AI agent harness
+# Not undone: system packages from install.sh --packages, and the default app
+# for SVG files. AI agent harness
 # setup belongs to ~/repos/agent1/uninstall.py.
 # A dry run runs every step without --apply; an uninstaller that never mentions
 # --apply has no dry run, so it is only named. Each uninstaller runs from its own
