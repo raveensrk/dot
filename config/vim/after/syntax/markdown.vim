@@ -148,3 +148,68 @@ augroup MarkdownBulletColorScheme
 	autocmd!
 	autocmd ColorScheme * call s:BulletColors()
 augroup END
+
+" Heading lines (style D3): the # marks hidden, the whole line tinted dark in
+" its level's color, and a ▌ bar in that color in the sign column. Syntax
+" highlight stops at the text's end, so the full-width tint comes from a sign's
+" linehl. Signs go only where the syntax saw a heading, which skips code blocks.
+" The # marks are hidden with a window match on those same lines: the syntax
+" cannot conceal them, as vim-markdown eats the first # as its region start.
+" H1..H6 : [bar gui, bar cterm, line gui, line cterm], bars as s:RainbowHeadings
+let s:heading_tints = {
+	\ 1: ['#a05cff', 135, '#251a33', 235],
+	\ 2: ['#6a5acd', 62, '#1f1c30', 235],
+	\ 3: ['#4d88ff', 69, '#1a2233', 235],
+	\ 4: ['#33cc33', 70, '#1a2a1a', 235],
+	\ 5: ['#ffd700', 220, '#2a2614', 235],
+	\ 6: ['#ff8c00', 208, '#2a1f14', 235],
+	\ }
+
+function! s:HeadingSigns() abort
+	for [l:level, l:t] in items(s:heading_tints)
+		execute 'highlight MarkdownHeadBar' . l:level
+			\ . ' ctermfg=' . l:t[1] . ' guifg=' . l:t[0]
+			\ . ' ctermbg=' . l:t[3] . ' guibg=' . l:t[2]
+		execute 'highlight MarkdownHeadLine' . l:level
+			\ . ' ctermbg=' . l:t[3] . ' guibg=' . l:t[2]
+		call sign_define('MarkdownHead' . l:level, {'text': '▌',
+			\ 'texthl': 'MarkdownHeadBar' . l:level,
+			\ 'linehl': 'MarkdownHeadLine' . l:level})
+	endfor
+endfunction
+
+function! s:DrawHeadings() abort
+	call sign_unplace('MarkdownHead', {'buffer': bufnr()})
+	if get(w:, 'md_hash_match', 0)
+		silent! call matchdelete(w:md_hash_match)
+		let w:md_hash_match = 0
+	endif
+	let l:lines = []
+	for l:lnum in range(1, line('$'))
+		let l:m = matchstr(getline(l:lnum), '^#\{1,6}\ze\s')
+		if empty(l:m)
+			continue
+		endif
+		if synIDattr(synID(l:lnum, 1, 0), 'name') !~# 'H\d\|mkdHeading\|HeadingDelimiter'
+			continue
+		endif
+		call sign_place(0, 'MarkdownHead', 'MarkdownHead' . len(l:m),
+			\ bufnr(), {'lnum': l:lnum})
+		call add(l:lines, '\%' . l:lnum . 'l')
+	endfor
+	if !empty(l:lines)
+		let w:md_hash_match = matchadd('Conceal',
+			\ '^\%(' . join(l:lines, '\|') . '\)#\{1,6} ', 10, -1, {'conceal': ''})
+	endif
+endfunction
+
+call s:HeadingSigns()
+call s:DrawHeadings()
+augroup MarkdownHeadingLines
+	autocmd! * <buffer>
+	autocmd TextChanged,InsertLeave,BufWinEnter <buffer> call s:DrawHeadings()
+augroup END
+augroup MarkdownHeadingColorScheme
+	autocmd!
+	autocmd ColorScheme * call s:HeadingSigns()
+augroup END
