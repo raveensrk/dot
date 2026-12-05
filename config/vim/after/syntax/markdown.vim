@@ -205,6 +205,10 @@ function! s:DrawHeadings() abort
 	endif
 endfunction
 
+" The heading signs have no text, yet the default signcolumn=auto still opens
+" an empty column for them. 'number' draws any sign with text in the number
+" column instead, so no column is added.
+setlocal signcolumn=number
 call s:HeadingSigns()
 call s:DrawHeadings()
 augroup MarkdownHeadingLines
