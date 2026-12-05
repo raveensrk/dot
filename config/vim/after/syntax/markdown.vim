@@ -150,7 +150,9 @@ augroup MarkdownBulletColorScheme
 augroup END
 
 " Heading lines (style D3): the # marks hidden, the whole line tinted dark in
-" its level's color, and a ▌ bar in that color in the sign column. Syntax
+" its level's color, and its line number in that color on the same tint, so
+" the band runs unbroken from the number to the edge (a sign-column bar sat
+" apart from the text, past the number column). Syntax
 " highlight stops at the text's end, so the full-width tint comes from a sign's
 " linehl. Signs go only where the syntax saw a heading, which skips code blocks.
 " The # marks are hidden with a window match on those same lines: the syntax
@@ -168,12 +170,12 @@ let s:heading_tints = {
 function! s:HeadingSigns() abort
 	for [l:level, l:t] in items(s:heading_tints)
 		execute 'highlight MarkdownHeadBar' . l:level
-			\ . ' ctermfg=' . l:t[1] . ' guifg=' . l:t[0]
+			\ . ' cterm=bold gui=bold ctermfg=' . l:t[1] . ' guifg=' . l:t[0]
 			\ . ' ctermbg=' . l:t[3] . ' guibg=' . l:t[2]
 		execute 'highlight MarkdownHeadLine' . l:level
 			\ . ' ctermbg=' . l:t[3] . ' guibg=' . l:t[2]
-		call sign_define('MarkdownHead' . l:level, {'text': '▌',
-			\ 'texthl': 'MarkdownHeadBar' . l:level,
+		call sign_define('MarkdownHead' . l:level, {
+			\ 'numhl': 'MarkdownHeadBar' . l:level,
 			\ 'linehl': 'MarkdownHeadLine' . l:level})
 	endfor
 endfunction
