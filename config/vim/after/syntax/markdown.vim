@@ -19,7 +19,7 @@ function! s:RainbowHeadings() abort
 		let [l:gui, l:cterm] = l:pair
 		for l:group in ['markdownH' . l:level, 'htmlH' . l:level]
 			execute 'highlight ' . l:group
-				\ . ' cterm=bold,underline gui=bold,underline'
+				\ . ' cterm=bold gui=bold'
 				\ . ' ctermfg=' . l:cterm
 				\ . ' guifg=' . l:gui
 		endfor
