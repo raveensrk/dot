@@ -27,7 +27,9 @@ let g:vim_markdown_conceal = 0
 let g:vim_markdown_fenced_languages = ['bash=sh', 'sh', 'python', 'vim',
 	\ 'json', 'yaml', 'toml', 'lua', 'rust', 'clojure', 'javascript',
 	\ 'js=javascript', 'typescript', 'ts=typescript', 'html', 'css', 'sql',
-	\ 'make', 'diff']
+	\ 'make', 'diff', 'markdown=text', 'md=text']
+" markdown=text: a ```markdown block shows as plain text, not with this file's
+" own heading and code styles, which looked broken inside a code block.
 
 " Do not fold markdown headings when a file opens.
 let g:vim_markdown_folding_disabled = 1
