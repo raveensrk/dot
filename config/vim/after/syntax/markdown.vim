@@ -222,3 +222,25 @@ augroup MarkdownHeadingColorScheme
 	autocmd!
 	autocmd ColorScheme * call s:HeadingSigns()
 augroup END
+
+" Inline code (style B): a grey chip with soft orange text, backticks hidden.
+" vim-markdown puts inline code and fenced blocks in one group (mkdCode), so
+" inline code gets its own: a match for the opening backtick, defined later so
+" it wins where both start, then a span up to the closing one. Fences are left alone: their first ` is followed by another `. Each
+" backtick is drawn as a no-break space (cchar; a plain space cannot be given),
+" so the text does not shift; a terminal
+" cannot pad or round the chip itself.
+syntax match MarkdownInlineTick /\\\@<!`\ze[^`]\+`/ conceal cchar= 
+	\ nextgroup=MarkdownInlineCode
+	\ containedin=mkdNonListItemBlock,mkdListItemLine,mkdListItem,htmlH1,htmlH2,htmlH3,htmlH4,htmlH5,htmlH6
+syntax region MarkdownInlineCode start=/[^`]/ matchgroup=MarkdownInlineTick end=/`/
+	\ contained oneline concealends cchar= 
+
+function! s:InlineCodeColors() abort
+	highlight MarkdownInlineCode ctermfg=216 ctermbg=236 guifg=#ffaf87 guibg=#303030
+endfunction
+call s:InlineCodeColors()
+augroup MarkdownInlineCodeColors
+	autocmd!
+	autocmd ColorScheme * call s:InlineCodeColors()
+augroup END
