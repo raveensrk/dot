@@ -174,6 +174,9 @@ function! s:HeadingSigns() abort
 			\ . ' ctermbg=' . l:t[3] . ' guibg=' . l:t[2]
 		execute 'highlight MarkdownHeadLine' . l:level
 			\ . ' ctermbg=' . l:t[3] . ' guibg=' . l:t[2]
+		" Redefining keeps attributes the new definition leaves out, such as an
+		" old text, so the sign is dropped first. Placed signs are put back after.
+		silent! call sign_undefine('MarkdownHead' . l:level)
 		call sign_define('MarkdownHead' . l:level, {
 			\ 'numhl': 'MarkdownHeadBar' . l:level,
 			\ 'linehl': 'MarkdownHeadLine' . l:level})
