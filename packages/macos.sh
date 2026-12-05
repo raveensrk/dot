@@ -36,6 +36,7 @@ packages=(
 	ffmpeg
 	ffmpegthumbnailer
 	findutils
+	firefox
 	fortune
 	gnuplot
 	graalvm
