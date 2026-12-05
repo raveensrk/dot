@@ -229,14 +229,23 @@ augroup END
 " it wins where both start, then a span up to the closing one. Fences are
 " left alone: their first ` is followed by another `. Each backtick is hidden with no placeholder: a placeholder cell takes the
 " default background, a dark box on a tinted line.
-syntax match MarkdownInlineTick /\\\@<!`\ze[^`]\+`/ conceal
+syntax match MarkdownInlineTick /\%(^\s*|.*\)\@<!\\\@<!`\ze[^`]\+`/ conceal
 	\ nextgroup=MarkdownInlineCode
 	\ containedin=mkdNonListItemBlock,mkdListItemLine,mkdListItem,mkdBlockquote,htmlH1,htmlH2,htmlH3,htmlH4,htmlH5,htmlH6
 syntax region MarkdownInlineCode start=/[^`]/ matchgroup=MarkdownInlineTick end=/`/
 	\ contained oneline concealends
+" In a table row the backticks stay, dimmed: hidden ones would shorten a cell
+" and break the | columns, which are padded for the full text.
+syntax match MarkdownTableTick /\%(^\s*|.*\)\@<=\\\@<!`\ze[^`]\+`/
+	\ nextgroup=MarkdownTableCode
+	\ containedin=mkdNonListItemBlock,mkdListItemLine,mkdListItem,mkdBlockquote
+syntax region MarkdownTableCode start=/[^`]/ matchgroup=MarkdownTableTick end=/`/
+	\ contained oneline
 
 function! s:InlineCodeColors() abort
 	highlight MarkdownInlineCode ctermfg=216 ctermbg=236 guifg=#ffaf87 guibg=#303030
+	highlight link MarkdownTableCode MarkdownInlineCode
+	highlight MarkdownTableTick ctermfg=240 guifg=#585858
 endfunction
 call s:InlineCodeColors()
 augroup MarkdownInlineCodeColors
