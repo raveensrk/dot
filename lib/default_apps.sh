@@ -4,6 +4,7 @@
 # macOS ships no command for this, so it asks Launch Services through a short
 # Swift program (NSWorkspace); swift comes with the Xcode command line tools.
 # Skipped, with a line saying why, off macOS, without swift, or without Firefox.
+# macOS may ask in a dialog whether to change the app: say yes, or the step fails.
 # There is no uninstall: the app that was the default before is not recorded.
 # Prints what it does, and writes only when the caller set apply=1.
 # Files: none; the choice is stored by Launch Services.
