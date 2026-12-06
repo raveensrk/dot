@@ -69,18 +69,50 @@ augroup MarkdownRainbowHeadings
 	autocmd ColorScheme * call s:RainbowWordColors()
 augroup END
 
-" Horizontal rules (---, ***, ___) drawn as a ─ line in the Conceal color
-" (bold blue, shared with the bullets). Reuses the
+" Horizontal rules (---, ***, ___) drawn as a bold blue ─ line. Reuses the
 " rule group of vim-markdown (mkdRule) or the built-in syntax (markdownRule),
-" which already skip setext H2 underlines and frontmatter fences. Each
-" character is concealed separately, so the rule is as wide as the source;
-" the cursor line shows the raw text (concealcursor empty).
-syntax match MarkdownRuleChar /[-*_]/ contained containedin=mkdRule,markdownRule conceal cchar=─
+" which already skip setext H2 underlines and frontmatter fences. Conceal
+" draws in one color only, the grey of the table lines below, so each
+" character is hidden and a blue virtual-text ─ takes its cell: the rule is
+" as wide as the source. Vim counts both toward line wrap, so a rule longer
+" than half the window wraps. In Insert mode the cursor line shows the raw
+" text.
+syntax match MarkdownRuleChar /[-*_]/ contained containedin=mkdRule,markdownRule conceal
 
 function! s:RuleColors() abort
-	highlight Conceal cterm=bold ctermfg=69 ctermbg=NONE gui=bold guifg=#4d88ff guibg=NONE
+	highlight Conceal cterm=NONE ctermfg=240 ctermbg=NONE gui=NONE guifg=#585858 guibg=NONE
+	highlight MarkdownRuleLine cterm=bold ctermfg=69 gui=bold guifg=#4d88ff
+	if empty(prop_type_get('MarkdownRuleLine'))
+		call prop_type_add('MarkdownRuleLine', {'highlight': 'MarkdownRuleLine'})
+	endif
 endfunction
+
+function! s:DrawRules() abort
+	call prop_remove({'type': 'MarkdownRuleLine', 'all': 1})
+	let l:typing = mode() =~# '^[iR]' ? line('.') : 0
+	for l:lnum in range(1, line('$'))
+		let l:text = getline(l:lnum)
+		if l:lnum == l:typing || l:text !~# '^\s*[-*_][-*_ ]\+$'
+			\ || synIDattr(synID(l:lnum, indent(l:lnum) + 1, 0), 'name') !=# 'MarkdownRuleChar'
+			continue
+		endif
+		for l:i in range(len(l:text))
+			if l:text[l:i] =~# '[-*_]'
+				call prop_add(l:lnum, l:i + 1, {'type': 'MarkdownRuleLine', 'text': '─'})
+			endif
+		endfor
+	endfor
+endfunction
+
 call s:RuleColors()
+call s:DrawRules()
+augroup MarkdownRules
+	autocmd! * <buffer>
+	autocmd TextChanged,TextChangedI,BufWinEnter <buffer> call s:DrawRules()
+	autocmd InsertEnter,InsertLeave <buffer> call s:DrawRules()
+	autocmd CursorMovedI <buffer> if line('.') != get(b:, 'rule_line', 0)
+		\ | let b:rule_line = line('.') | call s:DrawRules() | endif
+augroup END
 augroup MarkdownRuleColors
 	autocmd!
 	autocmd ColorScheme * call s:RuleColors()
@@ -434,4 +466,126 @@ call s:LinkColors()
 augroup MarkdownLinkColors
 	autocmd!
 	autocmd ColorScheme * call s:LinkColors()
+augroup END
+
+" Tables (style A): the | between cells drawn as │ and the separator row as a
+" ─ line with ┼ joints, all dark grey; the | at a row's edges blank; the
+" header row bold on a full-width tint (a sign's linehl). A conceal cell
+" loses the row's tint, so in the header and body rows each | is hidden by a
+" window match and a grey virtual-text symbol takes its cell, as for the
+" bullets. Vim counts a hidden character and its symbol both toward line
+" wrap, which would wrap the separator row, so that row is conceal alone, in
+" the Conceal color. Columns keep their place and the file keeps plain | and
+" -. A table is a row with a | above a |---|---| row, plus the rows with a |
+" below it; code blocks are skipped. As in GFM, \| is not a border. In
+" Insert mode the cursor line shows the raw text.
+let s:table_sep = '^\s*|\?\s*:\?-\+:\?\s*\%(|\s*:\?-\+:\?\s*\)*|\?\s*$'
+
+function! s:TableColors() abort
+	highlight MarkdownTableLine ctermfg=240 guifg=#585858
+	highlight MarkdownTableHead cterm=bold gui=bold ctermfg=255 guifg=#e4e4e4
+		\ ctermbg=237 guibg=#2a2f3a
+	if empty(prop_type_get('MarkdownTableLine'))
+		call prop_type_add('MarkdownTableLine', {'highlight': 'MarkdownTableLine'})
+	endif
+	silent! call sign_undefine('MarkdownTableHead')
+	call sign_define('MarkdownTableHead', {'linehl': 'MarkdownTableHead'})
+endfunction
+
+" Byte columns of the | marks that split a row into cells.
+function! s:TablePipes(text) abort
+	let l:cols = []
+	let l:at = 0
+	while 1
+		let [l:m, l:from, l:at] = matchstrpos(a:text, '\\.\||', l:at)
+		if l:from < 0
+			return l:cols
+		endif
+		if l:m ==# '|'
+			call add(l:cols, l:from + 1)
+		endif
+	endwhile
+endfunction
+
+function! s:DrawTables() abort
+	call prop_remove({'type': 'MarkdownTableLine', 'all': 1})
+	call sign_unplace('MarkdownTable', {'buffer': bufnr()})
+	for l:id in get(w:, 'md_table_matches', [])
+		silent! call matchdelete(l:id)
+	endfor
+	let w:md_table_matches = []
+	let l:typing = mode() =~# '^[iR]' ? line('.') : 0
+	let l:hide = []
+	let l:seps = []
+	let l:last = line('$')
+	let l:lnum = 1
+	while l:lnum < l:last
+		let l:lnum += 1
+		let l:head = l:lnum - 1
+		if getline(l:lnum) !~# '|' || getline(l:lnum) !~# s:table_sep
+			\ || getline(l:head) !~# '|'
+			continue
+		endif
+		if join(map(synstack(l:head, indent(l:head) + 1),
+			\ 'synIDattr(v:val, "name")')) =~# 'mkdCode\|mkdSnippet'
+			continue
+		endif
+		call sign_place(0, 'MarkdownTable', 'MarkdownTableHead', bufnr(),
+			\ {'lnum': l:head})
+		let l:row = l:head
+		while l:row <= l:last && getline(l:row) =~# '|'
+			let l:text = getline(l:row)
+			if l:row == l:lnum
+				call add(l:seps, '\%' . l:row . 'l')
+			else
+				for l:col in s:TablePipes(l:text)
+					call add(l:hide, [l:row, l:col, 1])
+					if l:row == l:typing
+						continue
+					endif
+					let l:edge = strpart(l:text, 0, l:col - 1) =~# '^\s*$'
+						\ || strpart(l:text, l:col) =~# '^\s*$'
+					call prop_add(l:row, l:col, {'type': 'MarkdownTableLine',
+						\ 'text': l:edge ? ' ' : '│'})
+				endfor
+			endif
+			let l:row += 1
+		endwhile
+		let l:lnum = l:row
+	endwhile
+	" matchaddpos() takes 8 positions a call.
+	for l:i in range(0, len(l:hide) - 1, 8)
+		call add(w:md_table_matches, matchaddpos('Conceal',
+			\ l:hide[l:i : l:i + 7], 10, -1, {'conceal': ''}))
+	endfor
+	if empty(l:seps)
+		return
+	endif
+	" Separator rows, a character at a time: - and the blanks between as ─,
+	" a | as ┼, a | at the row's edge as a blank. The : marks stay.
+	let l:on = '\%(' . join(l:seps, '\|') . '\)'
+	let l:in = ['\%(\S.*\)\@<=', '\%(.*\S\)\@=']
+	for [l:pat, l:char] in [
+		\ ['\%(-\|' . l:in[0] . '\s' . l:in[1] . '\)', '─'],
+		\ [l:in[0] . '|' . l:in[1], '┼'],
+		\ ['\%(\%(^\s*\)\@<=|\||\%(\s*$\)\@=\)', ' ']]
+		call add(w:md_table_matches, matchadd('Conceal', l:on . l:pat, 10, -1,
+			\ {'conceal': l:char}))
+	endfor
+	call add(w:md_table_matches,
+		\ matchadd('MarkdownTableLine', l:on . ':', 10))
+endfunction
+
+call s:TableColors()
+call s:DrawTables()
+augroup MarkdownTables
+	autocmd! * <buffer>
+	autocmd TextChanged,TextChangedI,BufWinEnter <buffer> call s:DrawTables()
+	autocmd InsertEnter,InsertLeave <buffer> call s:DrawTables()
+	autocmd CursorMovedI <buffer> if line('.') != get(b:, 'table_line', 0)
+		\ | let b:table_line = line('.') | call s:DrawTables() | endif
+augroup END
+augroup MarkdownTableColorScheme
+	autocmd!
+	autocmd ColorScheme * call s:TableColors()
 augroup END
