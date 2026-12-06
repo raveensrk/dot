@@ -484,8 +484,11 @@ let s:table_sep = '^\s*|\?\s*:\?-\+:\?\s*\%(|\s*:\?-\+:\?\s*\)*|\?\s*$'
 
 function! s:TableColors() abort
 	highlight MarkdownTableLine ctermfg=240 guifg=#585858
-	highlight MarkdownTableHead cterm=bold gui=bold ctermfg=255 guifg=#e4e4e4
-		\ ctermbg=237 guibg=#2a2f3a
+	" Bold is a window match on the header's text, not part of the row's
+	" tint: a bold row draws its bars from the bold font, whose │ is shorter
+	" and leaves a gap above the separator row.
+	highlight MarkdownTableHead ctermfg=255 guifg=#e4e4e4 ctermbg=237 guibg=#2a2f3a
+	highlight MarkdownTableHeadText cterm=bold gui=bold
 	if empty(prop_type_get('MarkdownTableLine'))
 		call prop_type_add('MarkdownTableLine', {'highlight': 'MarkdownTableLine'})
 	endif
@@ -518,6 +521,7 @@ function! s:DrawTables() abort
 	let l:typing = mode() =~# '^[iR]' ? line('.') : 0
 	let l:hide = []
 	let l:seps = []
+	let l:heads = []
 	let l:last = line('$')
 	let l:lnum = 1
 	while l:lnum < l:last
@@ -531,6 +535,7 @@ function! s:DrawTables() abort
 			\ 'synIDattr(v:val, "name")')) =~# 'mkdCode\|mkdSnippet'
 			continue
 		endif
+		call add(l:heads, '\%' . l:head . 'l')
 		for l:tint in [l:head, l:lnum]
 			call sign_place(0, 'MarkdownTable', 'MarkdownTableHead', bufnr(),
 				\ {'lnum': l:tint})
@@ -564,6 +569,8 @@ function! s:DrawTables() abort
 	if empty(l:seps)
 		return
 	endif
+	call add(w:md_table_matches, matchadd('MarkdownTableHeadText',
+		\ '\%(' . join(l:heads, '\|') . '\).', 9))
 	" Separator rows, a character at a time: - and the blanks between as ─,
 	" a | as ┼, a | at the row's edge as a blank. The : marks stay.
 	let l:on = '\%(' . join(l:seps, '\|') . '\)'
