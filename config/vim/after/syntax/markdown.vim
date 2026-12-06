@@ -80,7 +80,8 @@ augroup END
 syntax match MarkdownRuleChar /[-*_]/ contained containedin=mkdRule,markdownRule conceal
 
 function! s:RuleColors() abort
-	highlight Conceal cterm=NONE ctermfg=240 ctermbg=NONE gui=NONE guifg=#585858 guibg=NONE
+	" The background is the table header tint: the separator row sits on it.
+	highlight Conceal cterm=NONE ctermfg=240 ctermbg=237 gui=NONE guifg=#585858 guibg=#2a2f3a
 	highlight MarkdownRuleLine cterm=bold ctermfg=69 gui=bold guifg=#4d88ff
 	if empty(prop_type_get('MarkdownRuleLine'))
 		call prop_type_add('MarkdownRuleLine', {'highlight': 'MarkdownRuleLine'})
@@ -470,12 +471,12 @@ augroup END
 
 " Tables (style A): the | between cells drawn as │ and the separator row as a
 " ─ line with ┼ joints, all dark grey; the | at a row's edges blank; the
-" header row bold on a full-width tint (a sign's linehl). A conceal cell
-" loses the row's tint, so in the header and body rows each | is hidden by a
+" header row bold, it and the separator row on a full-width tint (a sign's
+" linehl). A conceal cell takes the Conceal background, not the row's, so in the header and body rows each | is hidden by a
 " window match and a grey virtual-text symbol takes its cell, as for the
 " bullets. Vim counts a hidden character and its symbol both toward line
 " wrap, which would wrap the separator row, so that row is conceal alone, in
-" the Conceal color. Columns keep their place and the file keeps plain | and
+" the Conceal color, whose background is that tint. Columns keep their place and the file keeps plain | and
 " -. A table is a row with a | above a |---|---| row, plus the rows with a |
 " below it; code blocks are skipped. As in GFM, \| is not a border. In
 " Insert mode the cursor line shows the raw text.
@@ -530,8 +531,10 @@ function! s:DrawTables() abort
 			\ 'synIDattr(v:val, "name")')) =~# 'mkdCode\|mkdSnippet'
 			continue
 		endif
-		call sign_place(0, 'MarkdownTable', 'MarkdownTableHead', bufnr(),
-			\ {'lnum': l:head})
+		for l:tint in [l:head, l:lnum]
+			call sign_place(0, 'MarkdownTable', 'MarkdownTableHead', bufnr(),
+				\ {'lnum': l:tint})
+		endfor
 		let l:row = l:head
 		while l:row <= l:last && getline(l:row) =~# '|'
 			let l:text = getline(l:row)
