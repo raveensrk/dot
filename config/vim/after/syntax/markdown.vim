@@ -80,8 +80,7 @@ augroup END
 syntax match MarkdownRuleChar /[-*_]/ contained containedin=mkdRule,markdownRule conceal
 
 function! s:RuleColors() abort
-	" The background is the table header tint: the separator row sits on it.
-	highlight Conceal cterm=NONE ctermfg=240 ctermbg=237 gui=NONE guifg=#585858 guibg=#2a2f3a
+	highlight Conceal cterm=NONE ctermfg=240 ctermbg=NONE gui=NONE guifg=#585858 guibg=NONE
 	highlight MarkdownRuleLine cterm=bold ctermfg=69 gui=bold guifg=#4d88ff
 	if empty(prop_type_get('MarkdownRuleLine'))
 		call prop_type_add('MarkdownRuleLine', {'highlight': 'MarkdownRuleLine'})
@@ -471,31 +470,24 @@ augroup END
 
 " Tables (style A): the | between cells drawn as │ and the separator row as a
 " ─ line with ┼ joints, all dark grey; the | at a row's edges blank; the
-" header row bold, it and the separator row on a tint as wide as the table.
-" A conceal cell takes the Conceal background, not the row's, so in the header and body rows each | is hidden by a
-" window match and a grey virtual-text symbol takes its cell, as for the
-" bullets. Vim counts a hidden character and its symbol both toward line
-" wrap, which would wrap the separator row, so that row is conceal alone, in
-" the Conceal color, whose background is that tint. Columns keep their place and the file keeps plain | and
-" -. A table is a row with a | above a |---|---| row, plus the rows with a |
-" below it; code blocks are skipped. As in GFM, \| is not a border. In
-" Insert mode the cursor line shows the raw text.
+" header row's text bold. No background anywhere. In the header and body
+" rows each | is hidden by a window match and a grey virtual-text symbol
+" takes its cell, as for the bullets. Vim counts a hidden character and its
+" symbol both toward line wrap, which would wrap the separator row, so that
+" row is conceal alone, in the Conceal color. Columns keep their place and
+" the file keeps plain | and -. A table is a row with a | above a |---|---|
+" row, plus the rows with a | below it; code blocks are skipped. As in GFM,
+" \| is not a border. In Insert mode the cursor line shows the raw text.
 let s:table_sep = '^\s*|\?\s*:\?-\+:\?\s*\%(|\s*:\?-\+:\?\s*\)*|\?\s*$'
 
 function! s:TableColors() abort
 	highlight MarkdownTableLine ctermfg=240 guifg=#585858
-	" The tint runs from the table's first | to its last, not to the window's
-	" edge, so it is a window match on the text, and the header's bars and the
-	" : marks carry it themselves. The bars are not bold: the bold font's │ is
-	" shorter and leaves a gap above the separator row.
+	" Bold is a window match on the header's text, so the bars stay regular:
+	" the bold font's │ is shorter and leaves a gap above the separator row.
 	highlight MarkdownTableHead cterm=bold gui=bold ctermfg=255 guifg=#e4e4e4
-		\ ctermbg=237 guibg=#2a2f3a
-	highlight MarkdownTableHeadBar ctermfg=240 guifg=#585858 ctermbg=237 guibg=#2a2f3a
-	for l:t in ['MarkdownTableLine', 'MarkdownTableHeadBar']
-		if empty(prop_type_get(l:t))
-			call prop_type_add(l:t, {'highlight': l:t})
-		endif
-	endfor
+	if empty(prop_type_get('MarkdownTableLine'))
+		call prop_type_add('MarkdownTableLine', {'highlight': 'MarkdownTableLine'})
+	endif
 endfunction
 
 " Byte columns of the | marks that split a row into cells.
@@ -514,7 +506,7 @@ function! s:TablePipes(text) abort
 endfunction
 
 function! s:DrawTables() abort
-	call prop_remove({'types': ['MarkdownTableLine', 'MarkdownTableHeadBar'], 'all': 1})
+	call prop_remove({'type': 'MarkdownTableLine', 'all': 1})
 	for l:id in get(w:, 'md_table_matches', [])
 		silent! call matchdelete(l:id)
 	endfor
@@ -550,8 +542,8 @@ function! s:DrawTables() abort
 					endif
 					let l:edge = strpart(l:text, 0, l:col - 1) =~# '^\s*$'
 						\ || strpart(l:text, l:col) =~# '^\s*$'
-					call prop_add(l:row, l:col, {'text': l:edge ? ' ' : '│', 'type':
-						\ l:row == l:head ? 'MarkdownTableHeadBar' : 'MarkdownTableLine'})
+					call prop_add(l:row, l:col, {'type': 'MarkdownTableLine',
+						\ 'text': l:edge ? ' ' : '│'})
 				endfor
 			endif
 			let l:row += 1
@@ -580,7 +572,7 @@ function! s:DrawTables() abort
 			\ {'conceal': l:char}))
 	endfor
 	call add(w:md_table_matches,
-		\ matchadd('MarkdownTableHeadBar', l:on . ':', 10))
+		\ matchadd('MarkdownTableLine', l:on . ':', 10))
 endfunction
 
 call s:TableColors()
