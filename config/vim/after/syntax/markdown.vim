@@ -471,8 +471,8 @@ augroup END
 
 " Tables (style A): the | between cells drawn as │ and the separator row as a
 " ─ line with ┼ joints, all dark grey; the | at a row's edges blank; the
-" header row bold, it and the separator row on a full-width tint (a sign's
-" linehl). A conceal cell takes the Conceal background, not the row's, so in the header and body rows each | is hidden by a
+" header row bold, it and the separator row on a tint as wide as the table.
+" A conceal cell takes the Conceal background, not the row's, so in the header and body rows each | is hidden by a
 " window match and a grey virtual-text symbol takes its cell, as for the
 " bullets. Vim counts a hidden character and its symbol both toward line
 " wrap, which would wrap the separator row, so that row is conceal alone, in
@@ -484,16 +484,18 @@ let s:table_sep = '^\s*|\?\s*:\?-\+:\?\s*\%(|\s*:\?-\+:\?\s*\)*|\?\s*$'
 
 function! s:TableColors() abort
 	highlight MarkdownTableLine ctermfg=240 guifg=#585858
-	" Bold is a window match on the header's text, not part of the row's
-	" tint: a bold row draws its bars from the bold font, whose │ is shorter
-	" and leaves a gap above the separator row.
-	highlight MarkdownTableHead ctermfg=255 guifg=#e4e4e4 ctermbg=237 guibg=#2a2f3a
-	highlight MarkdownTableHeadText cterm=bold gui=bold
-	if empty(prop_type_get('MarkdownTableLine'))
-		call prop_type_add('MarkdownTableLine', {'highlight': 'MarkdownTableLine'})
-	endif
-	silent! call sign_undefine('MarkdownTableHead')
-	call sign_define('MarkdownTableHead', {'linehl': 'MarkdownTableHead'})
+	" The tint runs from the table's first | to its last, not to the window's
+	" edge, so it is a window match on the text, and the header's bars and the
+	" : marks carry it themselves. The bars are not bold: the bold font's │ is
+	" shorter and leaves a gap above the separator row.
+	highlight MarkdownTableHead cterm=bold gui=bold ctermfg=255 guifg=#e4e4e4
+		\ ctermbg=237 guibg=#2a2f3a
+	highlight MarkdownTableHeadBar ctermfg=240 guifg=#585858 ctermbg=237 guibg=#2a2f3a
+	for l:t in ['MarkdownTableLine', 'MarkdownTableHeadBar']
+		if empty(prop_type_get(l:t))
+			call prop_type_add(l:t, {'highlight': l:t})
+		endif
+	endfor
 endfunction
 
 " Byte columns of the | marks that split a row into cells.
@@ -512,8 +514,7 @@ function! s:TablePipes(text) abort
 endfunction
 
 function! s:DrawTables() abort
-	call prop_remove({'type': 'MarkdownTableLine', 'all': 1})
-	call sign_unplace('MarkdownTable', {'buffer': bufnr()})
+	call prop_remove({'types': ['MarkdownTableLine', 'MarkdownTableHeadBar'], 'all': 1})
 	for l:id in get(w:, 'md_table_matches', [])
 		silent! call matchdelete(l:id)
 	endfor
@@ -536,10 +537,6 @@ function! s:DrawTables() abort
 			continue
 		endif
 		call add(l:heads, '\%' . l:head . 'l')
-		for l:tint in [l:head, l:lnum]
-			call sign_place(0, 'MarkdownTable', 'MarkdownTableHead', bufnr(),
-				\ {'lnum': l:tint})
-		endfor
 		let l:row = l:head
 		while l:row <= l:last && getline(l:row) =~# '|'
 			let l:text = getline(l:row)
@@ -553,8 +550,8 @@ function! s:DrawTables() abort
 					endif
 					let l:edge = strpart(l:text, 0, l:col - 1) =~# '^\s*$'
 						\ || strpart(l:text, l:col) =~# '^\s*$'
-					call prop_add(l:row, l:col, {'type': 'MarkdownTableLine',
-						\ 'text': l:edge ? ' ' : '│'})
+					call prop_add(l:row, l:col, {'text': l:edge ? ' ' : '│', 'type':
+						\ l:row == l:head ? 'MarkdownTableHeadBar' : 'MarkdownTableLine'})
 				endfor
 			endif
 			let l:row += 1
@@ -569,8 +566,8 @@ function! s:DrawTables() abort
 	if empty(l:seps)
 		return
 	endif
-	call add(w:md_table_matches, matchadd('MarkdownTableHeadText',
-		\ '\%(' . join(l:heads, '\|') . '\).', 9))
+	call add(w:md_table_matches, matchadd('MarkdownTableHead',
+		\ '\%(' . join(l:heads, '\|') . '\)\S.*\S', 9))
 	" Separator rows, a character at a time: - and the blanks between as ─,
 	" a | as ┼, a | at the row's edge as a blank. The : marks stay.
 	let l:on = '\%(' . join(l:seps, '\|') . '\)'
@@ -583,7 +580,7 @@ function! s:DrawTables() abort
 			\ {'conceal': l:char}))
 	endfor
 	call add(w:md_table_matches,
-		\ matchadd('MarkdownTableLine', l:on . ':', 10))
+		\ matchadd('MarkdownTableHeadBar', l:on . ':', 10))
 endfunction
 
 call s:TableColors()
