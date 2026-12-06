@@ -301,7 +301,7 @@ set autochdir
 " nmap <leader>\ :<UP><CR>
 
 set mouse=a
-set guifont=Monaco:h24
+set guifont=Menlo:h24
 " autocmd QuickFixCmdPost * execute 'norm G'
 " BUG FIXES AND WORKAROUNDS {{{1
 " Vim cant remember last cursor position in macOS
