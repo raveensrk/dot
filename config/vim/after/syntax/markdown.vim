@@ -588,3 +588,22 @@ augroup MarkdownTableColorScheme
 	autocmd!
 	autocmd ColorScheme * call s:TableColors()
 augroup END
+
+" Claude Code imports: an @path in the text, as in @~/dot/AGENTS.md or
+" @git.md, teal and bold. It counts only at a line's start or after a blank,
+" which skips an email, and only with a / or a .ext in it, which skips an
+" @name mention. Punctuation after the path is left out. Code spans and
+" fenced blocks are skipped, as Claude Code skips them: the match is not
+" allowed inside their groups.
+syntax match MarkdownImport
+	\ /\%(^\|\s\)\@1<=@\%([^[:space:]`]*\%(\/\|\.\a\)\)\@=[^[:space:]`]*[[:alnum:]_\/]/
+	\ containedin=mkdNonListItemBlock,mkdListItemLine,mkdListItem,mkdBlockquote
+
+function! s:ImportColors() abort
+	highlight MarkdownImport cterm=bold gui=bold ctermfg=80 guifg=#5fd7d7
+endfunction
+call s:ImportColors()
+augroup MarkdownImportColors
+	autocmd!
+	autocmd ColorScheme * call s:ImportColors()
+augroup END
