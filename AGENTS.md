@@ -1,14 +1,12 @@
 # AGENTS.md
 
-## Common rules
-
-At session start, read `~/repos/agent1/docs/rules/README.md` and follow it.
-
 ## Goal
 
 The goal for this repo is to hold all my dotfiles and configs.
 
 ## Layout
+
+TODO: Fix this
 
 - Docs live with the code they describe: a header comment in the config, or the script's docstring. Notes not tied to code (the tool list, guides) live in `~/repos/agent1`.
 - Scripts live in `script/` (not `scripts/`); it is on `PATH` via `config/bashrc`. Machine-local scripts and secrets live in `~/dot_local/script/` (also on `PATH`), replacing the old `~/script/`.
