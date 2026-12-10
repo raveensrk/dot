@@ -1,0 +1,2 @@
+Dotfiles and tool configs, installed by install.sh (dry run unless --apply).
+Scripts in script/ are on PATH.
