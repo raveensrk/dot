@@ -1,20 +1,26 @@
 #!/usr/bin/env bash
 # install_all_my_apps_from_repos.sh - build and install every app from ~/repos.
 #
-# Usage: install_all_my_apps_from_repos.sh [--force] [--list] [--jobs N] [REPO...]
+# Usage: install_all_my_apps_from_repos.sh [--apply] [--force] [--jobs N] [REPO...]
 #   REPO     only these repos (names under ~/repos, or GROUP/NAME for a repo
 #            in a plain folder such as my_diary/); default: every repo with
-#            an executable install.sh, and every one a level down in a
-#            folder of ~/repos that is not itself a repo
+#            an executable install.sh or install.py at its top folder, and
+#            every one a level down in a folder of ~/repos that is not a repo
 #   --force  rebuild even when the last commit did not change
-#   --list   print each repo and whether it would build, then stop
+#   --apply  build and install; without it, a dry run: print each repo and
+#            whether it would build, then stop (--list is the same)
 #   --jobs N build N repos at once (default 4; each build uses several cores)
 #
 # For each repo it builds the last commit, never uncommitted edits: a
 # git worktree in ~/.cache/install_all_my_apps/src/<repo> is moved to HEAD
 # and cleaned (ignored build caches such as target/ and node_modules/ stay),
-# then ./install.sh runs there. install.sh builds and installs with no tests
-# and prints one "installed: PATH" line per app (rules/macos.md in agent1).
+# then "./install.sh --apply" or "./install.py --apply" runs there. An
+# installer does a dry run unless given --apply; with it, it builds and
+# installs with no tests and prints one "installed: PATH" line per app
+# (rules/macos.md in agent1). An installer with the line "# install-in-place"
+# runs in the repo itself instead, uncommitted edits included, for one that
+# saves its own path in config. Only the repo's top folder is checked, and the
+# file needs its exec bit. A repo with both installers fails: keep one.
 # A repo whose HEAD tree matches its last good install is skipped.
 #
 # Repos build in parallel; each one's lines print together when it ends. An
@@ -27,16 +33,17 @@
 # Exit:  0 all built or skipped, 1 a repo failed, 2 usage error.
 set -uo pipefail
 
-usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
 case "${1:-}" in
   -h|--help) usage; exit 0 ;;
   help) sed -n '2,/^set /p' "$0" | sed '/^set /d; s/^# \{0,1\}//'; exit 0 ;;
 esac
 
-force=0 list=0 jobs=4 names=()
+force=0 list=1 jobs=4 names=()
 while (($#)); do
   case "$1" in
     --force) force=1 ;;
+    --apply) list=0 ;;
     --list) list=1 ;;
     --jobs)
       jobs="${2:-}"; shift
@@ -53,16 +60,32 @@ mkdir -p "$home/src" "$home/logs" "$home/state"
 run="$(mktemp -d "$home/run.XXXXXX")"   # one result file per repo
 trap 'rm -rf "$run"' EXIT
 
+# True if the repo has an install.sh or install.py at its top folder, with
+# or without the exec bit, so a missing exec bit is reported, not hidden.
+has_installer_file() { [ -f "$1/install.sh" ] || [ -f "$1/install.py" ]; }
+
+# The repo's installer: install.sh or install.py, executable, at its top
+# folder. Prints "both" when it has both, nothing when it has neither.
+installer() {
+  local sh=0 py=0
+  [ -f "$1/install.sh" ] && [ -x "$1/install.sh" ] && sh=1
+  [ -f "$1/install.py" ] && [ -x "$1/install.py" ] && py=1
+  if ((sh && py)); then echo both
+  elif ((sh)); then echo install.sh
+  elif ((py)); then echo install.py
+  fi
+}
+
 if ((${#names[@]} == 0)); then
   for d in "$repos_dir"/*/; do
     d="${d%/}"
     if [ -d "$d/.git" ]; then
-      [ -x "$d/install.sh" ] && names+=("$(basename "$d")")
+      has_installer_file "$d" && names+=("$(basename "$d")")
     else
       # A plain folder of repos, such as my_diary/: look one level down.
       for e in "$d"/*/; do
         e="${e%/}"
-        [ -d "$e/.git" ] && [ -x "$e/install.sh" ] && names+=("$(basename "$d")/$(basename "$e")")
+        [ -d "$e/.git" ] && has_installer_file "$e" && names+=("$(basename "$d")/$(basename "$e")")
       done
     fi
   done
@@ -103,12 +126,17 @@ key() { printf '%s' "${1//\//__}"; }
 # Build and install one repo. Prints its lines to stdout; writes built,
 # failed or skipped to $run/<key>.
 one() {
-  local name=$1 k
+  local name=$1 k inst
   k=$(key "$1")
+  inst=$(installer "$repos_dir/$1")
   local repo="$repos_dir/$1" src="$home/src/$k" log="$home/logs/$k.log" tree head
   head=$(git -C "$repo" rev-parse HEAD)
   tree=$(git -C "$repo" rev-parse 'HEAD^{tree}')
   echo "$name: building ${head:0:7} (log: $log)"
+  if grep -qx '# install-in-place' "$repo/$inst"; then
+    src=$repo
+    : >"$log"
+  else
   {
     if [ ! -e "$src/.git" ]; then
       rm -rf "$src"
@@ -121,9 +149,12 @@ one() {
       git -C "$src" -c submodule.recurse=false clean -ffd &&
       submodules "$repo" "$src"
   } >"$log" 2>&1 || { echo "  could not prepare the clean copy"; echo failed >"$run/$k"; return; }
+  fi
 
-  if ! (cd "$src" && ./install.sh) >>"$log" 2>&1; then
-    echo "  FAILED:"; tail -n 5 "$log" | sed 's/^/    /'
+  local prep
+  prep=$(wc -l <"$log")
+  if ! (cd "$src" && "./$inst" --apply) >>"$log" 2>&1; then
+    echo "  FAILED: ./$inst"; tail -n +"$((prep + 1))" "$log" | tail -n 5 | sed 's/^/    /'
     echo failed >"$run/$k"; return
   fi
   echo "$tree" >"$home/state/$k.tree"
@@ -140,8 +171,19 @@ todo=()
 for name in "${names[@]}"; do
   k=$(key "$name")
   repo="$repos_dir/$name"
-  if [ ! -x "$repo/install.sh" ] || [ ! -d "$repo/.git" ]; then
-    echo "$name: no executable install.sh, skipped"; echo skipped >"$run/$k"; continue
+  inst=$(installer "$repo")
+  if [ -z "$inst" ] && [ -d "$repo/.git" ] && has_installer_file "$repo"; then
+    for f in install.sh install.py; do
+      [ -f "$repo/$f" ] && echo "$name: $f is not executable, skipped (chmod +x $f)"
+    done
+    echo skipped >"$run/$k"; continue
+  fi
+  if [ -z "$inst" ] || [ ! -d "$repo/.git" ]; then
+    echo "$name: no executable install.sh or install.py, skipped"; echo skipped >"$run/$k"; continue
+  fi
+  if [ "$inst" = both ]; then
+    echo "$name: FAILED: has both install.sh and install.py; keep one" | tee "$home/logs/$k.log" >&2
+    echo failed >"$run/$k"; continue
   fi
   if ! tree=$(git -C "$repo" rev-parse 'HEAD^{tree}' 2>/dev/null); then
     echo "$name: no commit, skipped"; echo skipped >"$run/$k"; continue
@@ -152,7 +194,11 @@ for name in "${names[@]}"; do
   if ((list)); then echo "$name: would build $(git -C "$repo" rev-parse --short HEAD)"; continue; fi
   todo+=("$name")
 done
-((list)) && exit 0
+if ((list)); then
+  echo
+  echo "dry run: nothing built. Run with --apply to build and install."
+  exit 0
+fi
 
 # Run up to $jobs at once; each job's output is held and printed whole.
 running=0
