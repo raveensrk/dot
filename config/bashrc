@@ -311,6 +311,7 @@ fi
 # shellcheck disable=1091
 source "$DOT/config/pi-completion.sh"
 
+alias pi-read-only='pi --no-mcp --no-extensions --tools read,grep,find,ls'
 alias pi_grok="pi --model xai/grok-4.7:xhigh"
 alias pi_gpt="pi --model openai-codex/gpt-6.1-sol:max"
 # bare pi: no tools, extensions, skills, templates, themes, context files, session
