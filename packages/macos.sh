@@ -39,6 +39,7 @@ packages=(
 	firefox
 	fortune
 	gnuplot
+	go
 	graalvm
 	graphicsmagick
 	grep
