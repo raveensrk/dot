@@ -12,6 +12,10 @@ command -v go >/dev/null || {
   echo "install_all_my_apps_from_repos.sh: go is missing; run: brew install go" >&2
   exit 1
 }
+# -h, --help and help print the Go program's help and build nothing here.
+case "${1:-}" in
+  -h|--help|help) exec go run -C "$src" . "$1" ;;
+esac
 bin="${XDG_CACHE_HOME:-$HOME/.cache}/install_all_my_apps/install_apps"
 go build -C "$src" -o "$bin" .
 exec "$bin" "$@"
