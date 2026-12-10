@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install_all_my_apps_from_repos.sh - build and install every app from ~/repos.
+# install_apps - build and install every app from ~/repos.
 #
 # A wrapper: the program is Go, in ~/dot/go/install_apps. go build compiles
 # it on first use and keeps the compiled parts in Go's cache, so later starts
@@ -9,7 +9,7 @@ set -euo pipefail
 
 src="$(cd "$(dirname "$0")/.." && pwd -P)/go/install_apps"
 command -v go >/dev/null || {
-  echo "install_all_my_apps_from_repos.sh: go is missing; run: brew install go" >&2
+  echo "install_apps: go is missing; run: brew install go" >&2
   exit 1
 }
 # -h, --help and help print the Go program's help and build nothing here.

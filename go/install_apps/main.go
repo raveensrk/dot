@@ -1,6 +1,6 @@
 // Command install_apps builds and installs every app from ~/repos, with live
 // progress like brew upgrade. It is started by
-// ~/dot/script/install_all_my_apps_from_repos.sh through go run.
+// ~/dot/script/install_apps through go build.
 package main
 
 import (
@@ -24,9 +24,9 @@ import (
 	"golang.org/x/term"
 )
 
-const prog = "install_all_my_apps_from_repos.sh"
+const prog = "install_apps"
 
-const shortHelp = `Usage: install_all_my_apps_from_repos.sh [--apply] [--force] [--jobs N] [REPO...]
+const shortHelp = `Usage: install_apps [--apply] [--force] [--jobs N] [REPO...]
 Build and install every app from ~/repos, with live progress.
   REPO     only these repos (names under ~/repos, or GROUP/NAME for a repo
            in a plain folder such as my_diary/); default: every repo with
@@ -36,7 +36,7 @@ Build and install every app from ~/repos, with live progress.
   --apply  build and install; without it, a dry run: print each repo and
            whether it would build, then stop (--list is the same)
   --jobs N build N repos at once (default 4; each build uses several cores)
-Example: install_all_my_apps_from_repos.sh --apply bookmark2
+Example: install_apps --apply bookmark2
 `
 
 const longHelp = shortHelp + `
