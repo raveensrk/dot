@@ -3,18 +3,30 @@
 #
 # Usage:
 #   compress_pdf IN.pdf [OUT.pdf] [--quality|-q screen|ebook|printer]
+#   compress_pdf IN.pdf [OUT.pdf] [--max-size|-m SIZE]
+#   compress_pdf --input|-i IN.pdf [--output|-o OUT.pdf] [-q ...|-m SIZE]
 #   compress_pdf scan.pdf                  # writes scan_compressed.pdf
 #   compress_pdf scan.pdf small.pdf -q screen
+#   compress_pdf scan.pdf -m 200k          # best quality that fits 200 kB
+#   compress_pdf -i scan.pdf -o small.pdf -m 200k
 #
 # Options:
-#   --quality, -q  screen (72 dpi images, smallest), ebook (150 dpi, the
-#                  default), printer (300 dpi, largest).
+#   --input, -i     IN.pdf, in place of the first plain argument.
+#   --output, -o    OUT.pdf, in place of the next plain argument.
+#   --quality, -q   screen (72 dpi images, smallest), ebook (150 dpi, the
+#                   default), printer (300 dpi, largest).
+#   --max-size, -m  Largest OUT allowed: bytes, or a number ending in k or m
+#                   (200k = 200000 bytes, 1.5m = 1500000). Tries printer,
+#                   ebook, ebook at 110 dpi, screen, then screen at 50, 36
+#                   and 25 dpi, and keeps the first that fits. An IN that already fits is
+#                   copied as it is. Not with --quality.
 #
 # OUT defaults to IN with _compressed before .pdf. An existing OUT is never
 # overwritten. Prints both sizes when done.
 #
 # Needs: gs (brew install ghostscript).
-# Exit codes: 0 done, 1 gs failed or OUT exists, 2 usage error.
+# Exit codes: 0 done, 1 gs failed, OUT exists or no try fits SIZE,
+# 2 usage error.
 
 set -euo pipefail
 
@@ -25,7 +37,10 @@ usage_error() {
 	exit 2
 }
 
-quality=ebook
+quality=
+max=
+in=
+out=
 positional=()
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -34,24 +49,101 @@ while [ $# -gt 0 ]; do
 			quality=$2
 			shift 2
 			;;
+		--input|-i)
+			[ $# -ge 2 ] || usage_error "$1 needs a value"
+			in=$2
+			shift 2
+			;;
+		--output|-o)
+			[ $# -ge 2 ] || usage_error "$1 needs a value"
+			out=$2
+			shift 2
+			;;
+		--max-size|-m)
+			[ $# -ge 2 ] || usage_error "$1 needs a value"
+			max=$2
+			shift 2
+			;;
 		-*) usage_error "unknown option $1" ;;
 		*) positional+=("$1"); shift ;;
 	esac
 done
 
+[ -z "$max" ] || [ -z "$quality" ] || usage_error "--max-size and --quality do not go together"
+max_bytes=
+if [ -n "$max" ]; then
+	max_bytes=$(awk -v s="$max" 'BEGIN {
+		s = tolower(s); sub(/b$/, "", s)
+		mult = 1
+		if (s ~ /k$/) mult = 1000
+		if (s ~ /m$/) mult = 1000000
+		sub(/[km]$/, "", s)
+		if (s !~ /^[0-9]+(\.[0-9]+)?$/) exit 1
+		printf "%d", s * mult
+	}') || usage_error "max size must look like 200000, 200k or 1.5m, not $max"
+	[ "$max_bytes" -gt 0 ] || usage_error "max size must be more than 0"
+fi
+quality=${quality:-ebook}
 case "$quality" in screen|ebook|printer) ;; *) usage_error "quality must be screen, ebook or printer, not $quality" ;; esac
-[ ${#positional[@]} -ge 1 ] || usage_error "needs an input PDF"
-[ ${#positional[@]} -le 2 ] || usage_error "takes at most IN and OUT"
-
-in=${positional[0]}
-out=${positional[1]:-${in%.pdf}_compressed.pdf}
+# Plain arguments fill IN, then OUT, whichever -i and -o left empty.
+for arg in ${positional[@]+"${positional[@]}"}; do
+	if [ -z "$in" ]; then
+		in=$arg
+	elif [ -z "$out" ]; then
+		out=$arg
+	else
+		usage_error "takes at most IN and OUT"
+	fi
+done
+[ -n "$in" ] || usage_error "needs an input PDF"
+out=${out:-${in%.pdf}_compressed.pdf}
 [ -f "$in" ] || usage_error "no such file: $in"
 if [ -e "$out" ]; then
 	echo "compress_pdf: $out exists; pick another OUT or remove it" >&2
 	exit 1
 fi
 
-gs -sDEVICE=pdfwrite -dCompatibilityLevel=1.5 -dPDFSETTINGS="/$quality" \
-	-dNOPAUSE -dQUIET -dBATCH -sOutputFile="$out" "$in"
+# run_gs PRESET DPI OUT: DPI empty keeps the preset's own image resolution.
+run_gs() {
+	local dpi=()
+	if [ -n "$2" ]; then
+		dpi=(-dDownsampleColorImages=true -dDownsampleGrayImages=true
+			-dColorImageDownsampleThreshold=1.0 -dGrayImageDownsampleThreshold=1.0
+			-dColorImageResolution="$2" -dGrayImageResolution="$2")
+	fi
+	gs -sDEVICE=pdfwrite -dCompatibilityLevel=1.5 -dPDFSETTINGS="/$1" \
+		${dpi[@]+"${dpi[@]}"} -dNOPAUSE -dQUIET -dBATCH -sOutputFile="$3" "$in"
+}
 
-echo "$(du -h "$in" | cut -f1) -> $(du -h "$out" | cut -f1)  $out"
+report() {
+	echo "$(du -h "$in" | cut -f1) -> $(du -h "$out" | cut -f1)  $out"
+}
+
+if [ -z "$max_bytes" ]; then
+	run_gs "$quality" "" "$out"
+	report
+	exit 0
+fi
+
+if [ "$(wc -c < "$in")" -le "$max_bytes" ]; then
+	cp "$in" "$out"
+	echo "compress_pdf: already fits $max, copied as it is" >&2
+	report
+	exit 0
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+smallest=
+for try in "printer " "ebook " "ebook 110" "screen " "screen 50" "screen 36" "screen 25"; do
+	run_gs "${try% *}" "${try#* }" "$tmp/try.pdf"
+	size=$(($(wc -c < "$tmp/try.pdf")))
+	if [ "$size" -le "$max_bytes" ]; then
+		cp "$tmp/try.pdf" "$out"
+		report
+		exit 0
+	fi
+	if [ -z "$smallest" ] || [ "$size" -lt "$smallest" ]; then smallest=$size; fi
+done
+echo "compress_pdf: cannot fit $max; smallest try was $smallest bytes" >&2
+exit 1
