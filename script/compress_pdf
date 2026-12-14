@@ -18,12 +18,15 @@
 #   --max-size, -m  Largest OUT allowed: bytes, or a number ending in k or m
 #                   (200k = 200000 bytes, 1.5m = 1500000). Tries printer,
 #                   ebook, ebook at 110 dpi, screen, then screen at 50, 36
-#                   and 25 dpi, and keeps the first that fits. An IN that already fits is
-#                   copied as it is. Not with --quality.
+#                   and 25 dpi, and keeps the first that fits. After
+#                   printer, each step is tried at 3 JPEG qualities, best
+#                   first, before the next step cuts resolution. An IN that
+#                   already fits is copied as it is. Not with --quality.
 #
 # OUT defaults to IN with _compressed before .pdf. An existing OUT is never
 # overwritten. Prints both sizes when done.
 #
+# Env: COMPRESS_PDF_DEBUG=1 prints each --max-size try and its size.
 # Needs: gs (brew install ghostscript).
 # Exit codes: 0 done, 1 gs failed, OUT exists or no try fits SIZE,
 # 2 usage error.
@@ -103,8 +106,15 @@ if [ -e "$out" ]; then
 	exit 1
 fi
 
-# run_gs PRESET DPI OUT: DPI empty keeps the preset's own image resolution.
+# run_gs PRESET DPI OUT [QFACTOR]: DPI empty keeps the preset's own image
+# resolution. QFACTOR sets the JPEG quality of every image; higher is smaller
+# and rougher, and the presets use 0.76 (printer 0.4).
 run_gs() {
+	local jpeg=()
+	if [ -n "${4:-}" ]; then
+		local dict="<< /QFactor $4 /Blend 1 /HSamples [2 1 1 2] /VSamples [2 1 1 2] >>"
+		jpeg=(-dPassThroughJPEGImages=false -c "<< /ColorACSImageDict $dict /GrayACSImageDict $dict /ColorImageDict $dict /GrayImageDict $dict >> setdistillerparams" -f)
+	fi
 	local dpi=()
 	if [ -n "$2" ]; then
 		dpi=(-dDownsampleColorImages=true -dDownsampleGrayImages=true
@@ -112,7 +122,8 @@ run_gs() {
 			-dColorImageResolution="$2" -dGrayImageResolution="$2")
 	fi
 	gs -sDEVICE=pdfwrite -dCompatibilityLevel=1.5 -dPDFSETTINGS="/$1" \
-		${dpi[@]+"${dpi[@]}"} -dNOPAUSE -dQUIET -dBATCH -sOutputFile="$3" "$in"
+		${dpi[@]+"${dpi[@]}"} -dNOPAUSE -dQUIET -dBATCH -sOutputFile="$3" \
+		${jpeg[@]+"${jpeg[@]}"} "$in"
 }
 
 report() {
@@ -135,15 +146,29 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 smallest=
-for try in "printer " "ebook " "ebook 110" "screen " "screen 50" "screen 36" "screen 25"; do
-	run_gs "${try% *}" "${try#* }" "$tmp/try.pdf"
-	size=$(($(wc -c < "$tmp/try.pdf")))
-	if [ "$size" -le "$max_bytes" ]; then
-		cp "$tmp/try.pdf" "$out"
-		report
-		exit 0
-	fi
-	if [ -z "$smallest" ] || [ "$size" -lt "$smallest" ]; then smallest=$size; fi
+last_plain=
+for step in "printer " "ebook " "ebook 110" "screen " "screen 50" "screen 36" "screen 25"; do
+	preset=${step% *}
+	for qfactor in "" 1.2 1.8; do
+		run_gs "$preset" "${step#* }" "$tmp/try.pdf" "$qfactor"
+		size=$(($(wc -c < "$tmp/try.pdf")))
+		[ -z "${COMPRESS_PDF_DEBUG:-}" ] || echo "try: $step q=${qfactor:-preset} $size" >&2
+		if [ "$size" -le "$max_bytes" ]; then
+			cp "$tmp/try.pdf" "$out"
+			report
+			exit 0
+		fi
+		if [ -z "$smallest" ] || [ "$size" -lt "$smallest" ]; then smallest=$size; fi
+		[ "$preset" != printer ] || break
+		if [ -z "$qfactor" ]; then
+			# A step within 0.5% of the one before cut no resolution (the
+			# images were already below it), so its quality tries would
+			# only repeat that step's.
+			diff=$((size - ${last_plain:-0}))
+			last_plain=$size
+			if [ $((${diff#-} * 200)) -le "$size" ]; then break; fi
+		fi
+	done
 done
 echo "compress_pdf: cannot fit $max; smallest try was $smallest bytes" >&2
 exit 1
