@@ -58,6 +58,7 @@ packages=(
 	newsboat
 	pandoc
 	pkg-config
+	pytest
 	python
 	ranger
 	steipete/tap/remindctl

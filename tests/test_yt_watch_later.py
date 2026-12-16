@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks for script/yt_watch_later. No network: yt-dlp never runs here.
 
-    python3 -m pytest tests/test_yt_wl.py
+    pytest tests/test_yt_wl.py
 """
 from __future__ import annotations
 

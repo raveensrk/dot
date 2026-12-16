@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks for script/iterm2_prefs_redact. No network.
 
-    timeout 120 python3 -m pytest tests/test_iterm2_prefs_redact.py
+    timeout 120 pytest tests/test_iterm2_prefs_redact.py
 """
 from __future__ import annotations
 

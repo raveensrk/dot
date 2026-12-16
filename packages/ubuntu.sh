@@ -30,6 +30,7 @@ packages=(
 	jq
 	zoxide
 	pipx
+	python3-pytest
 	yq
 )
 

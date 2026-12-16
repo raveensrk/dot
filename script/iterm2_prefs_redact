@@ -45,7 +45,7 @@ Two machines:
 Check:
   iterm2_prefs_redact --check ~/dot/config/iterm2/com.googlecode.iterm2.plist
   git show :config/iterm2/com.googlecode.iterm2.plist | rg -c "/Users/|<data>"
-  timeout 120 python3 -m pytest tests/test_iterm2_prefs_redact.py
+  timeout 120 pytest tests/test_iterm2_prefs_redact.py
 
 Layouts: Window > Save Window Arrangement stores it in the synced file; on
 another machine, Window > Arrangements > Restore Window Arrangement (as Tabs).
