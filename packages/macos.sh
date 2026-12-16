@@ -33,6 +33,7 @@ packages=(
 	cyrus-sasl
 	dialog
 	dockutil
+	fastfetch
 	ffmpeg
 	ffmpegthumbnailer
 	findutils
@@ -54,7 +55,6 @@ packages=(
 	# mactex
 	mediainfo
 	mdformat
-	neofetch
 	newsboat
 	pandoc
 	pkg-config
@@ -67,7 +67,7 @@ packages=(
 	shellcheck
 	shfmt
 	sqlite
-	tldr
+	tlrc
 	universal-ctags
 	up
 	urlview
