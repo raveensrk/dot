@@ -31,6 +31,7 @@ packages=(
 	cscope
 	curl
 	cyrus-sasl
+	cmatrix # Matrix screensaver for the terminal
 	dialog
 	dockutil
 	fastfetch
@@ -57,6 +58,7 @@ packages=(
 	mdformat
 	newsboat
 	pandoc
+	pipes-sh # Pipes screensaver for the terminal
 	pkg-config
 	pytest
 	python
