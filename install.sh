@@ -21,6 +21,8 @@
 #                so a dry run only names them. They need a network, and sudo.
 #   6. defaults  on macOS, Firefox opens SVG files (lib/default_apps.sh);
 #                skipped until Firefox is installed. Not undone by uninstall.sh.
+#   7. Caps Lock on macOS, Caps Lock acts as F14, set again at every login by
+#                a LaunchAgent (lib/caps_lock.sh)
 # A dry run runs every step without --apply and prints its plan; an installer
 # that never mentions --apply has no dry run, so it is only named. Each installer
 # runs from its own folder with no keyboard input, so one that asks a question
@@ -114,6 +116,11 @@ step "Default apps"
 # shellcheck source=lib/default_apps.sh
 . "$dot/lib/default_apps.sh"
 default_apps_install
+
+step "Caps Lock"
+# shellcheck source=lib/caps_lock.sh
+. "$dot/lib/caps_lock.sh"
+caps_lock_install
 
 if [ "$apply" = 1 ]; then
 	printf '\ninstall done\n'
