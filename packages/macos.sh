@@ -73,6 +73,7 @@ packages=(
 	universal-ctags
 	up
 	urlview
+	uv # Runs Python scripts and fetches their packages
 	w3m
 	wget
 	dict
