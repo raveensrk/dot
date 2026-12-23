@@ -252,6 +252,8 @@ alias fixme="vim -c 'Rg fixme'"
 # PYTHON{{{
 export PYTHONSTARTUP="$DOT/config/pythonrc"
 export PYTHONIOENCODING=utf8
+# One bytecode cache for all projects, not a __pycache__/ beside each source.
+export PYTHONPYCACHEPREFIX="$HOME/.cache/python"
 
 
 # }}}
