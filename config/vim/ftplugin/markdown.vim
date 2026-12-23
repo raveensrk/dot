@@ -134,4 +134,85 @@ endfunction
 
 command! QuoteThis call s:QuoteThis()
 nnoremap <buffer> g> :QuoteThis<CR>
+" ge: open the link under the cursor. vim-markdown's own ge knows [text](file)
+" only: on [text][id] it loops forever, and it takes %20 literally. Those two are
+" handled here, and everything else is passed on to it. The guard is needed
+" because opening a note sources this file while FollowLink() still runs.
+if !exists('*s:FollowLink')
+	" The part of TEXT under byte column COL that matches PAT, as matchlist().
+	function! s:MatchAt(text, pat, col) abort
+		let l:from = 0
+		while 1
+			let l:start = match(a:text, a:pat, l:from)
+			if l:start < 0 || l:start >= a:col
+				return []
+			endif
+			let l:found = matchlist(a:text, a:pat, l:start)
+			let l:from = l:start + strlen(l:found[0])
+			if a:col <= l:from
+				return l:found
+			endif
+		endwhile
+	endfunction
+
+	" The target of the '[id]: target' line for ID, or empty.
+	function! s:LinkDef(id) abort
+		for l:line in getline(1, '$')
+			let l:def = matchlist(l:line, s:def_pat)
+			if !empty(l:def) && l:def[1] ==? a:id
+				return l:def[2]
+			endif
+		endfor
+		return ''
+	endfunction
+
+	" The readable file TARGET names, seen from this file's folder, or empty.
+	function! s:LinkFile(target) abort
+		let l:path = substitute(a:target, '^<\(.*\)>$', '\1', '')
+		let l:bare = substitute(l:path, '#.*$', '', '')
+		for l:try in [l:path, l:bare]
+			let l:decoded = substitute(l:try, '%\(\x\x\)', '\=eval(''"\x'' . submatch(1) . ''"'')', 'g')
+			for l:name in [l:try, l:decoded]
+				let l:file = l:name =~# '^[/~]' ? expand(fnameescape(l:name)) : expand('%:p:h') . '/' . l:name
+				if l:name !=# '' && filereadable(l:file)
+					return l:file
+				endif
+			endfor
+		endfor
+		return ''
+	endfunction
+
+	function! s:FollowLink() abort
+		let l:line = getline('.')
+		let l:def = matchlist(l:line, s:def_pat)
+		let l:ref = s:MatchAt(l:line, '\[\([^][]\+\)\]\[\([^][]*\)\]', col('.'))
+		let l:inline = s:MatchAt(l:line, '\[[^][]*\](\([^()]*\))', col('.'))
+		if !empty(l:def)
+			let l:target = l:def[2]
+		elseif !empty(l:ref)
+			let l:id = l:ref[2] ==# '' ? l:ref[1] : l:ref[2]
+			let l:target = s:LinkDef(l:id)
+			if l:target ==# ''
+				call s:MsgFail('No [' . l:id . ']: line in this file')
+				return
+			endif
+		else
+			let l:target = empty(l:inline) ? '' : l:inline[1]
+		endif
+
+		let l:file = l:target =~# '%\x\x' || empty(l:inline) ? s:LinkFile(l:target) : ''
+		if l:file !=# ''
+			execute 'edit' fnameescape(fnamemodify(l:file, ':.'))
+		elseif !empty(l:def) || !empty(l:ref)
+			call s:MsgFail('Not a file here: ' . l:target)
+		else
+			execute "normal \<Plug>MarkdownPluginGe"
+		endif
+	endfunction
+endif
+" [id]: target, with an optional "title" after it.
+let s:def_pat = '^ \{0,3}\[\([^]]\+\)\]:\s*\(<[^>]*>\|.\{-}\)\%(\s\+"[^"]*"\)\?\s*$'
+" Mapping the plugin's <Plug> name here also stops it from taking ge back.
+nmap <buffer> <Plug>MarkdownPluginGe <Plug>Markdown_EditUrlUnderCursor
+nnoremap <buffer> <silent> ge :call <SID>FollowLink()<CR>
 " autocmd FileType markdown set foldexpr=NestedMarkdownFolds()
