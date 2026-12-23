@@ -127,7 +127,7 @@ dirbrowser-title-format     "%N %V │ Select directory │ %f"
 # set to their own default value were removed as no-ops.
 text-width 92               # cap measure; long lines are the real strain source
 scrolloff 3                 # keep context above/below the cursor
-datetime-format "%b %d %H:%M"
+datetime-format "%Y %b %d"
 
 # Feeds appear in the same order as the urls file. `none` is the default,
 # but it is set explicitly so a future sort option isn't added by accident.
