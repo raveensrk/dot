@@ -17,6 +17,7 @@ TODO: Fix this
   returns None for a path with no `.py` suffix.
 - `install.sh` and `uninstall.sh` at the root are the only entry points: dry run by default, `--apply` to write. Each step lives in `lib/` (off `PATH`, not a command) and the root scripts call it; a new step goes there, not into `script/` or another top-level runner.
 - Per-tool install scripts live in `packages/`.
-- AI agent harness config (pi, Claude Code, Codex) does not live here: it is in
-  `~/repos/agent1/config/`, installed by `~/repos/agent1/install.py`.
+- Config for AI agent harnesses (pi, Claude Code, Codex) and for tools that
+  only agents run does not live here: it is in `~/repos/agent1/config/`,
+  installed by `~/repos/agent1/install.py`.
 - A question about a tool's config starts in this repo: read `config/<tool>/` (the source) before searching `~/.config`. `~/.config` also holds app bundles, so a broad search buries the answer in their noise.
