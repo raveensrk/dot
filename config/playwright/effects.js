@@ -205,6 +205,12 @@ function wire(page) {
 	const shot = page.screenshot.bind(page);
 	page.screenshot = async (...a) => { await show(page, { clear: true }); const r = await shot(...a); await show(page, { at: s.at, flash: true, label: 'Screenshot' }); return r; };
 	page.on('filechooser', c => { const old = c.setFiles.bind(c); c.setFiles = async (f, ...a) => { await show(page, { at: s.at, label: `Upload ${[].concat(f).map(p => String(p.name || p).split('/').pop()).join(', ')}` }); return old(f, ...a); }; });
+	page.on('download', async d => {
+		const name = d.suggestedFilename();
+		await show(page, { at: s.at, label: `Downloading ${name}` });
+		const error = await d.failure().catch(() => 'stopped');
+		show(page, { at: s.at, label: `${error ? 'Download failed:' : 'Downloaded'} ${name}` });
+	});
 	page.on('domcontentloaded', () => { show(page, { at: s.at }); });
 }
 
