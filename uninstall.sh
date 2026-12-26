@@ -5,7 +5,8 @@
 # Example: uninstall.sh --apply
 #
 # Steps, the reverse of install.sh:
-#   0. Caps Lock remove the LaunchAgent and clear the Caps Lock mapping
+#   0. Playwright  remove ~/.playwright/cli.config.json, if it is ours
+#      Caps Lock remove the LaunchAgent and clear the Caps Lock mapping
 #   1. Pandoc    remove the filter links from Pandoc's user data directory
 #   2. Racket    remove the Markdown docs in ~/.local/share/doc/racket
 #   3. repos     every uninstall.py under ~/repos, reverse sorted; the same folders
@@ -65,6 +66,11 @@ repo_uninstallers() {
 		| grep -vxF -e "$HOME/repos/agent1/uninstall.py" -e "$HOME/repos/agent2/uninstall.py" \
 		| LC_ALL=C sort -r || true
 }
+
+step "Playwright"
+# shellcheck source=lib/playwright.sh
+. "$dot/lib/playwright.sh"
+playwright_uninstall
 
 step "Caps Lock"
 # shellcheck source=lib/caps_lock.sh

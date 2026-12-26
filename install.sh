@@ -23,6 +23,9 @@
 #                skipped until Firefox is installed. Not undone by uninstall.sh.
 #   7. Caps Lock on macOS, Caps Lock acts as F14, set again at every login by
 #                a LaunchAgent (lib/caps_lock.sh)
+#   8. Playwright  playwright-cli draws each action in a visible browser window:
+#                config/playwright/cli.config.json goes to ~/.playwright
+#                (lib/playwright.sh)
 # A dry run runs every step without --apply and prints its plan; an installer
 # that never mentions --apply has no dry run, so it is only named. Each installer
 # runs from its own folder with no keyboard input, so one that asks a question
@@ -121,6 +124,11 @@ step "Caps Lock"
 # shellcheck source=lib/caps_lock.sh
 . "$dot/lib/caps_lock.sh"
 caps_lock_install
+
+step "Playwright"
+# shellcheck source=lib/playwright.sh
+. "$dot/lib/playwright.sh"
+playwright_install
 
 if [ "$apply" = 1 ]; then
 	printf '\ninstall done\n'

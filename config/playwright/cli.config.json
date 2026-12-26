@@ -1,0 +1,5 @@
+{
+	"browser": {
+		"initPage": ["../dot/config/playwright/effects.js"]
+	}
+}
